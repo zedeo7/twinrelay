@@ -23,6 +23,18 @@ New-Item -ItemType Directory -Force -Path $test | Out-Null
 
 这个命令只开放新建的测试目录。终端打印 **访问地址**（应以 `https://` 开头）和 **访问口令** 后，保持窗口打开。口令只输入到网页里，不要发进聊天、截图或 GitHub。找不到 `cloudflared` 时，确认安装后已重开终端，或在启动命令末尾加 `-Cloudflared "C:\路径\cloudflared.exe"`。
 
+### PowerShell 提示「禁止运行脚本」
+
+不用修改执行策略。已经安装 Python 和 TwinRelay 的电脑，可以在同一个 PowerShell 窗口直接运行 Pocket 的 Python 入口。先确认当前位置是包含 `Start-TwinRelayPocket.ps1` 的文件夹，并把最后一个参数换成本机 `cloudflared.exe` 的路径；如果它已在 PATH 中，可以省略 `--cloudflared` 和后面的路径。
+
+```powershell
+$test = Join-Path $env:USERPROFILE 'Documents\TwinRelay-Phone-Test'
+New-Item -ItemType Directory -Force -Path $test | Out-Null
+python .\plugins\deepseek-harness\server\pocket.py --workspace $test --quick-tunnel --cloudflared "C:\path\to\cloudflared.exe"
+```
+
+在同一可信 Wi-Fi 上测试时，把 `--quick-tunnel --cloudflared "C:\path\to\cloudflared.exe"` 换成 `--lan`。公网验证状态不变。
+
 ## 3. 在手机上点选会话
 
 1. **关掉手机 Wi-Fi，改用移动数据。** 用手机浏览器打开电脑显示的 HTTPS 地址，输入口令，点 **连接**。
