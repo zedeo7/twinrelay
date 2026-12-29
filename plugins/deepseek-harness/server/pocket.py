@@ -12,9 +12,8 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
-from uuid import UUID
 
-from dsh_mcp import conversation_dir, data_root, linked_turns, relay_message
+from dsh_mcp import codex_thread_link, conversation_dir, data_root, linked_turns, relay_message
 
 ROOT = Path(__file__).resolve().parent
 
@@ -64,12 +63,7 @@ def record_for(identity):
 def public_record(record):
     turns = record["turns"]
     label = record.get("label") or (turns[0]["task"][:72] if turns else record["conversationId"][:8])
-    codex_link = None
-    if codex_id := record["sessions"].get("codex"):
-        try:
-            codex_link = f"codex://threads/{UUID(codex_id)}"
-        except (AttributeError, TypeError, ValueError):
-            pass
+    codex_link = codex_thread_link(record["sessions"].get("codex"))
     return {
         "id": record["conversationId"], "title": label, "turnCount": record["turnCount"],
         "updatedAt": turns[-1]["at"] if turns else "", "codexLink": codex_link,
@@ -146,6 +140,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/":
             self.reply(200, (ROOT / "pocket.html").read_bytes(), "text/html; charset=utf-8")
+        elif path == "/assets/pocket_reader.mjs":
+            self.reply(200, (ROOT / "pocket_reader.mjs").read_bytes(), "text/javascript; charset=utf-8")
         elif path.startswith("/api/"):
             if not self.authed():
                 self.reply(401, {"error": "请先输入电脑终端显示的访问口令。"})

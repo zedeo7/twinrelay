@@ -31,8 +31,9 @@ if ($Remove) {
     )
     if (-not $SkipReverseMcp -and $outside -notmatch '(?m)^\s*serverName:\s*["'']?codex_messenger(?:["'']?\s*)$') {
         $python = (Get-Command python.exe -ErrorAction Stop).Source
-        $codex = (Get-Command codex.exe -ErrorAction Stop).Source
         $bridge = Join-Path $PSScriptRoot 'plugins/deepseek-harness/server/dsh_mcp.py'
+        $codex = & $python $bridge --find-codex
+        if ($LASTEXITCODE -ne 0 -or -not $codex) { throw 'Codex CLI not found. Set DSH_BRIDGE_CODEX to codex.exe.' }
         $hostLines += @(
             '    - id: twinrelay-reverse-mcp',
             "      name: '@deepseek-ai/dsh-mcp-client'",

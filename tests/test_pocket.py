@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 SERVER = Path(__file__).resolve().parents[1] / "plugins/deepseek-harness/server"
 sys.path.insert(0, str(SERVER))
@@ -30,7 +30,7 @@ class PocketCatalogTests(unittest.TestCase):
         patch.object(pocket, "PROJECT_DIR", self.workspace, create=True).start()
         patch.object(pocket, "data_root", return_value=self.conversations).start()
         patch.object(pocket, "conversation_dir",
-                     side_effect=lambda identity: self.conversations / str(pocket.UUID(identity))).start()
+                     side_effect=lambda identity: self.conversations / str(UUID(identity))).start()
 
     def make_conversation(self, workspace=None, codex=None):
         identity = str(uuid4())

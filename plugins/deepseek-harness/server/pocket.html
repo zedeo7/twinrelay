@@ -1,10 +1,28 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#10131a"><title>TwinRelay 手机控制台</title>
 <style>
-:root{color-scheme:dark;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#10131a;color:#edf0f5}*{box-sizing:border-box}body{margin:0 auto;max-width:760px;padding:22px 16px 48px}.top{display:flex;justify-content:space-between;align-items:center;margin:8px 0 20px}.brand{font-size:22px;font-weight:700}.pill{font-size:12px;color:#aeb8c8;background:#202632;border-radius:99px;padding:7px 11px}.card{background:#171c25;border:1px solid #29313d;border-radius:18px;padding:16px;margin:12px 0}.hint{color:#9da9ba;font-size:14px;line-height:1.55}.login{display:flex;gap:8px}.input,textarea{width:100%;border:1px solid #323c4b;background:#0f131a;color:#f2f4f7;border-radius:12px;padding:13px;font:inherit}.input{min-width:0}textarea{height:130px;resize:vertical}.btn{border:0;border-radius:12px;background:#c9f46a;color:#10130a;font-weight:700;padding:12px 16px;font:inherit;white-space:nowrap}.btn:disabled{opacity:.5}.send{width:100%;margin-top:10px}.row{display:flex;align-items:center;justify-content:space-between;gap:8px}.switch{font-size:13px;color:#bac4d2;display:flex;gap:8px;align-items:center}.events{white-space:pre-wrap;word-break:break-word;line-height:1.55;font-size:14px;max-height:55vh;overflow:auto}.event{padding:10px 0;border-bottom:1px solid #252d38}.event:last-child{border-bottom:0}.label{color:#94a1b4;font-size:12px;margin-bottom:4px}.error{color:#ff9c9c}.small{font-size:12px;color:#8d99aa}[hidden]{display:none}.composer{display:grid;gap:9px}.native{color:#a5f3dc;font-size:14px}.heading{margin:0 0 10px;font-size:16px}.user{color:#d0e5ff}
+:root{color-scheme:dark;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#10131a;color:#edf0f5}*{box-sizing:border-box}body{margin:0 auto;max-width:760px;padding:22px 16px 48px}.top{display:flex;justify-content:space-between;align-items:center;margin:8px 0 20px}.brand{font-size:22px;font-weight:700}.pill{font-size:12px;color:#aeb8c8;background:#202632;border-radius:99px;padding:7px 11px}.card{background:#171c25;border:1px solid #29313d;border-radius:18px;padding:16px;margin:12px 0}.hint{color:#9da9ba;font-size:14px;line-height:1.55}.login{display:flex;gap:8px}.input,textarea{width:100%;border:1px solid #323c4b;background:#0f131a;color:#f2f4f7;border-radius:12px;padding:13px;font:inherit}.input{min-width:0}textarea{height:130px;resize:vertical}.btn{border:0;border-radius:12px;background:#c9f46a;color:#10130a;font-weight:700;padding:12px 16px;font:inherit;white-space:nowrap}.btn:disabled{opacity:.5}.send{width:100%;margin-top:10px}.row{display:flex;align-items:center;justify-content:space-between;gap:8px}.switch{font-size:13px;color:#bac4d2;display:flex;gap:8px;align-items:center}.events{white-space:pre-wrap;word-break:break-word;line-height:1.55;font-size:14px;max-height:55vh;overflow:auto}.event{padding:10px 0;border-bottom:1px solid #252d38}.event:last-child{border-bottom:0}.label{color:#94a1b4;font-size:12px;margin-bottom:4px}.error{color:#ff9c9c}.small{font-size:12px;color:#8d99aa}[hidden]{display:none}.composer{display:grid;gap:9px}.composer[hidden]{display:none}.native{color:#a5f3dc;font-size:14px}.heading{margin:0 0 10px;font-size:16px}.user{color:#d0e5ff}
+
+.output-text{white-space:normal;overflow-wrap:anywhere;min-width:0;color:#e3edfa}
+.output-text p,.output-text blockquote{white-space:pre-wrap;margin:0 0 .75em}
+.output-text h3,.output-text h4,.output-text h5,.output-text h6{margin:.9em 0 .4em;color:#9cf2d6}
+.output-text ul,.output-text ol{padding-left:1.35rem;margin:.55em 0}
+.output-text li{margin:.28em 0}
+.output-text blockquote{border-left:3px solid #64bda9;padding-left:.75rem;color:#acc4d1}
+.output-text code{font-family:ui-monospace,Consolas,monospace;padding:.08rem .26rem;border-radius:4px;background:#243143}
+.output-code{margin:.7em 0;border:1px solid #334458;border-radius:12px;overflow:hidden;background:#111b29}
+.output-code figcaption{display:flex;justify-content:space-between;align-items:center;padding:.35rem .7rem;color:#9db2c6;background:#1b2a3b}
+.output-copy{background:#304256;color:#eaf5ff;border:0;border-radius:6px;padding:.2rem .45rem;font:inherit;cursor:pointer}
+.output-code pre{white-space:pre;max-width:100%;overflow-x:auto;margin:0;padding:.7rem;tab-size:4}
+.output-code code{padding:0;background:none}
+.output-table{overflow-x:auto;margin:.65em 0;border:1px solid #334458;border-radius:10px}
+.output-table table{border-collapse:collapse;min-width:100%;white-space:normal}
+.output-table th,.output-table td{padding:.48rem .65rem;text-align:left;border-bottom:1px solid #2c3c50;min-width:6rem}
+.output-table th{color:#9cf2d6;background:#1b2a3b}
+.output-table tr:last-child td{border-bottom:0}
 </style></head><body>
 <header class="top"><div class="brand">TwinRelay</div><div id="status" class="pill">正在连接</div></header>
-<section id="gate" class="card"><div style="font-weight:650;margin-bottom:8px">连接到你的电脑</div><p class="hint">输入电脑终端显示的临时访问口令。口令只在本机服务运行期间有效。</p><div class="login"><input id="token" class="input" type="password" autocomplete="current-password" placeholder="访问口令"><button class="btn" onclick="login()">连接</button></div><div id="loginError" class="hint error"></div></section>
+<section id="gate" class="card"><div style="font-weight:650;margin-bottom:8px">连接到你的电脑</div><p class="hint">输入电脑终端显示的临时访问口令。口令只在本机服务运行期间有效。</p><div class="login"><input id="token" class="input" type="password" autocomplete="current-password" placeholder="访问口令"><button class="btn" id="loginButton">连接</button></div><div id="loginError" class="hint error"></div></section>
 <main id="work" hidden>
 <section class="card composer">
 <label for="conversation" class="heading">联动会话</label>
@@ -13,6 +31,8 @@
 </section>
 <section class="card"><h2 class="heading">对话</h2><div id="events" class="events" aria-live="polite"></div></section>
 <form id="composer" class="card composer">
+<div id="nameRow" class="composer"><label for="chatName">&#20250;&#35805;&#21517;&#31216;&#65288;&#36873;&#22635;&#65289;</label>
+<input id="chatName" class="input" maxlength="80" autocomplete="off"></div>
 <label for="target">交给</label>
 <select id="target" class="input"><option value="codex">Codex</option><option value="deepseek-harness">DSH</option></select>
 <label for="prompt">消息</label><textarea id="prompt" maxlength="12000" required></textarea>
@@ -20,7 +40,8 @@
 <div id="error" class="hint error" role="status"></div>
 </form>
 </main>
-<script>
+<script type="module">
+import {renderPocketMarkdown} from "/assets/pocket_reader.mjs";
 const $=id=>document.getElementById(id);
 const gate=$('gate'), work=$('work'), picker=$('conversation'), output=$('events');
 let connected=false, refreshRunning=false, submitting=false, turnPending=false, selected=location.hash.slice(1), available=[];
@@ -48,13 +69,14 @@ function setSelected(id){
   selected=id;
   history.replaceState(null,'',location.pathname+location.search+(id?'#'+id:''));
   picker.value=id;
+  $('nameRow').hidden=!!id;
   displayed=null;
   viewVersion++;
 }
 function appendMessage(label,text,kind=''){
   const box=document.createElement('div');box.className='event '+kind;
   const name=document.createElement('div');name.className='label';name.textContent=label;
-  const content=document.createElement('div');content.textContent=text;box.append(name,content);output.append(box);
+  const content=document.createElement('div');if(kind==='user')content.textContent=text;else{content.className='output-text';renderPocketMarkdown(content,text)}box.append(name,content);output.append(box);
 }
 async function renderConversation(){
   const id=selected, generation=viewVersion;
@@ -96,6 +118,7 @@ async function refresh(){
       renderCatalog((await api('/api/conversations')).conversations);
     if(selected&&!available.some(item=>item.id===selected)){setSelected('')}
     picker.value=selected;
+    $('nameRow').hidden=!!selected;
     await renderConversation();
     $('status').textContent=state.running?'代理正在运行':'已连接';
     $('send').disabled=picker.disabled=state.running||turnPending||submitting;
@@ -109,11 +132,14 @@ $('composer').addEventListener('submit',async event=>{
   event.preventDefault();const prompt=$('prompt').value.trim();if(!prompt)return;
   submitting=true;$('send').disabled=picker.disabled=true;$('error').textContent='';
   try{
-    await api('/api/run',{prompt,target:$('target').value,conversation_id:selected||null});
+    const label=selected?null:($('chatName').value.trim()||null);
+    await api('/api/run',{prompt,target:$('target').value,conversation_id:selected||null,label});
+    $('chatName').value='';
     turnPending=true;$('prompt').value='';$('status').textContent='代理正在运行';
   }catch(error){$('error').textContent=error.message}
   finally{submitting=false;refresh()}
 });
+$('loginButton').addEventListener('click',login);
 $('token').addEventListener('keydown',event=>{if(event.key==='Enter')login()});
 api('/api/state').then(showWorkspace).catch(()=>showLogin());
 setInterval(refresh,1800);

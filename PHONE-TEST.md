@@ -7,7 +7,7 @@
 ## 1. 在电脑上准备
 
 - 打开 **Codex** 和 **DeepSeek Harness（DSH）**，确认两个应用都已登录，整个测试期间保持电脑开机。
-- **你这台电脑已安装 1.6.0-preview.3，可以直接看第 2 步。** 如果换一台电脑，打开[预览分支](https://github.com/zedeo7/twinrelay/tree/preview/native-sidebar)，点绿色 **Code → Download ZIP**，解压。在包含 `Install-TwinRelay.ps1` 的文件夹空白处右键选择 **在终端中打开**，运行 `.\Install-TwinRelay.ps1`。保留该文件夹，新开一个 Codex 会话。若 DSH 没加载连接器，退出并重新打开 DSH。
+- **你这台电脑已安装 1.6.0-preview.4，可以直接看第 2 步。** 如果换一台电脑，打开[预览分支](https://github.com/zedeo7/twinrelay/tree/preview/native-sidebar)，点绿色 **Code → Download ZIP**，解压。在包含 `Install-TwinRelay.ps1` 的文件夹空白处右键选择 **在终端中打开**，运行 `.\Install-TwinRelay.ps1`。保留该文件夹，新开一个 Codex 会话。若 DSH 没加载连接器，退出并重新打开 DSH。
 
 ## 2. 在电脑上启动手机网页
 
@@ -38,7 +38,7 @@ python .\plugins\deepseek-harness\server\pocket.py --workspace $test --quick-tun
 ## 3. 在手机上点选会话
 
 1. **关掉手机 Wi-Fi，改用移动数据。** 用手机浏览器打开电脑显示的 HTTPS 地址，输入口令，点 **连接**。
-2. 在 **联动会话** 选 **＋ 新会话**，接收方选 **DSH**，输入「请只回复 DSH-手机测试」，点 **发送**。
+2. 在 **联动会话** 选 **＋ 新会话**，接收方选 **DSH**，可以先填一个容易识别的会话名称，再输入「请只回复 DSH-手机测试」，点 **发送**。
 3. 看到回复后刷新手机网页。在 **联动会话** 下拉框点回刚才那条，把接收方改为 **Codex**，输入「请只回复 Codex-手机测试」，点 **发送**。两条回复出现在同一条会话里，手机续聊就通过了。
 4. 想验证桌面回传，可以回电脑分别从 DSH 左侧工作区和 Codex 左侧 **TwinRelay** 分组打开对应会话，发一条测试消息。等答复完成后刷新手机，看它是否出现。若 Codex 正持有线程写锁，请直接在已打开的 Codex 窗口发送，Pocket 仍可以读取答复。
 
@@ -49,3 +49,9 @@ python .\plugins\deepseek-harness\server\pocket.py --workspace $test --quick-tun
 - HTTPS 打不开、证书报错或显示 502：记下错误文字，不要跳过证书警告。可以 Ctrl+C 后重跑一次，新地址和口令会变化。
 - 想确认是不是只有公网有问题：手机连回电脑所在的可信 Wi-Fi，在原 PowerShell 窗口改跑 `.\Start-TwinRelayPocket.ps1 -Workspace $test -Mode LAN`，打开终端打印的局域网地址。能打开只表示同一 Wi-Fi 测试通过。
 - 反馈时告诉我：**移动数据能否打开网页、DSH 和 Codex 是否都能回复、刷新后能否点回旧会话**。请省略访问口令和真实工作内容。
+
+- **Codex CLI executable was not found**: preview.4 discovers the Windows Codex Desktop CLI even when it is not on PATH. Restart Pocket after updating; for a custom installation, set `DSH_BRIDGE_CODEX` to the full executable path in the same terminal before launching Pocket.
+
+## Codex 原生手机入口 · Official Codex mobile access
+
+如果只想在手机看真实的 Codex 任务界面、文件改动和审批，在电脑 ChatGPT 应用打开 **设置 → 连接 → 控制此 Mac 或 PC → 设置**，用手机 ChatGPT 扫码配对，再打开 **Codex** 或 **Remote**。电脑需保持在线，手机和电脑需登录同一账户及工作区。这个官方入口独立于 Pocket 的临时 HTTPS。 [OpenAI 官方配对教程](https://learn.chatgpt.com/docs/remote-connections)

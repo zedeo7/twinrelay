@@ -133,6 +133,16 @@ Pocket offers an “Open in Codex Desktop” link when the thread has a native C
 
 On Codex desktop hosts with sidebar tools, ask to pin the existing TwinRelay Codex thread. Pocket incorporates completed text turns from the linked native thread.
 
+## 手机工作阅读 · Mobile work reader
+
+Pocket 将标题、列表、表格和代码块按类型显示。长代码和表格可独立横向滚动，不会撑宽整个手机页面。新记录每轮保留最多 24,000 字符，以前被截断的旧记录不会自动加长。
+
+Pocket renders headings, lists, tables and code blocks. Wide code and tables scroll independently of the page. New records store up to 24,000 characters per answer. Previously truncated history stays truncated.
+
+- **Codex 原生移动端 / Native Codex on mobile:** use [ChatGPT Remote](https://developers.openai.com/blog/mastering-codex-remote-for-engineering) from a paired phone and host for native approvals, terminal, file changes and richer task state.
+- **TwinRelay Pocket:** use this browser view when you want one linked conversation across DSH and Codex. It displays completed text, including Markdown, and does not mirror desktop layout, terminal, attachments or approval UI.
+- **DSH 原生页面 / Native DSH Web:** [dsh-pocket](https://github.com/shaobeichen/dsh-pocket) relays the DSH Web frontend itself. Codex's documented [App Server](https://developers.openai.com/blog/codex-as-a-platform) supplies thread and turn data for custom clients; Pocket uses its own browser interface.
+
 ## 数据与权限 · Data and permissions
 
 预览、联动会话查询与诊断在本机运行。派单或发送联动消息时，任务及目标代理使用的上下文可能发往对应模型服务，并产生账户用量。双端对照会向 Codex 和另一路 DSH 各发一份任务。批量和对照结果会保留单项错误，任务超时为 100 秒。
@@ -155,11 +165,21 @@ The native DSH tools place short-lived intermediate files in the current session
 - **诊断正常但派单失败 / Diagnostics pass, but delegation fails.** 检查目标应用登录、网络与账户用量。 Check the target app’s login, connectivity, and usage limits.
 - **卸载 / Uninstall.** 先运行 `./Install-TwinRelayDshDesktop.ps1 -Remove` 移除原生侧栏连接配置，再在 DSH 的 **Plugins** 中禁用或移除 **TwinRelay bridge**，删除仍存在的旧 `codex_messenger` 配置，最后运行 `codex plugin remove deepseek-harness@local-dsh`。联动会话文件会保留。 Run `./Install-TwinRelayDshDesktop.ps1 -Remove` to remove the native connector configuration, disable or remove **TwinRelay bridge** in DSH, remove any remaining legacy `codex_messenger` server, then run `codex plugin remove deepseek-harness@local-dsh`. Linked conversation files are kept.
 
+## 预览版融合更新 · Integrated preview
+
+`1.6.0-preview.4` 将 DSH 原生七项工具与同一个 TwinRelay 桥接合并使用。Pocket、Codex 和 DSH 继续共享已有联动会话。Windows 上，普通终端找不到 `codex.exe` 时会自动查找 Codex 桌面版附带的 CLI。手机新建会话可填写名称，方便在桌面侧栏认出它。
+
+`1.6.0-preview.4` uses the same bridge for all seven native DSH tools, the Codex plugin, and Pocket. Existing links remain usable. Pocket discovers the bundled Windows Codex Desktop CLI when it is absent from PATH, and an optional chat name makes new links easier to find in both sidebars.
+
+若原生 DSH 插件与旧 `codex_messenger` 都显示，确认新工具可用后可在 DSH 设置中停用旧连接。正在运行的 Pocket 要重新启动才会加载新版网页。
+
+If both native DSH tools and the legacy `codex_messenger` appear, you can disable the old connection after checking the native tools. Restart Pocket to load the new page.
+
 ## 开发与报告问题 · Development and reporting bugs
 
 ```powershell
 python -m unittest discover -s tests
-node --test tests/test_dsh_desktop.mjs
+node --test tests/test_dsh_desktop.mjs tests/test_dsh_plugin.mjs tests/test_pocket_reader.mjs
 node --test tests/test_dsh_plugin.mjs
 ```
 

@@ -23,6 +23,23 @@ class RelayTests(unittest.TestCase):
         self.assertEqual(response["structuredContent"]["modelRequests"], 0)
         self.assertNotIn("example task", response["content"][0]["text"])
 
+    @unittest.skipUnless(os.name == "nt", "Desktop CLI discovery uses Windows install paths")
+    def test_windows_desktop_codex_is_found_without_path(self):
+        with TemporaryDirectory() as directory, patch.dict(os.environ, {"LOCALAPPDATA": directory}):
+            os.environ.pop("DSH_BRIDGE_CODEX", None)
+            candidate = Path(directory) / "OpenAI/Codex/bin/current/codex.exe"
+            candidate.parent.mkdir(parents=True)
+            candidate.touch()
+            with patch.object(bridge.shutil, "which", return_value=None):
+                self.assertEqual(bridge.codex_executable(), str(candidate))
+                with patch.object(bridge, "REVERSE", True):
+                    self.assertTrue(bridge.connection_status()["structuredContent"]["executablePresent"])
+
+    def test_desktop_link_accepts_only_a_thread_uuid(self):
+        self.assertIsNone(bridge.codex_thread_link("https://example.com"))
+        self.assertEqual(bridge.codex_thread_link("01a2c388-6dba-7ae0-96c8-4a823f4509dc"),
+                         "codex://threads/01a2c388-6dba-7ae0-96c8-4a823f4509dc")
+
     def test_invalid_workspace_is_rejected(self):
         self.assertTrue(bridge.run_task("task", "relative")["isError"])
 

@@ -1,8 +1,12 @@
-# 未发布 / Unreleased
+# TwinRelay 1.6.0-preview.4
 
 - 新增原生 DSH 插件 `plugins/dsh-twinrelay`，直接提供七项 TwinRelay 工具：派单、批量、双端对照、联动会话、联动会话查询、预览和连接状态，无需手动配置 MCP。 Add a native DSH bundle exposing all seven TwinRelay tools without manual MCP setup.
 - 安装器现在一次安装 Codex 插件、DSH bundle 和 DSH 桌面连接器，并避免同时写入旧版反向 MCP。桥接增加单次 JSON 调用入口，并把 DSH 沙箱内的临时文件放入会话工作区。 The installer now sets up the Codex plugin, DSH bundle, and Desktop connector together while avoiding a duplicate legacy reverse MCP row; the bridge adds a single-call JSON entry and places temporary files inside the session workspace.
 - 原生 DSH 工具沿用上游的原生侧栏同步、联动会话和 Pocket 功能。 The native DSH tools retain the upstream native-sidebar sync, linked conversations, and Pocket behavior.
+
+- Windows Codex Desktop CLI discovery outside PATH; Pocket chat naming and native Codex links in linked conversation results.
+
+- Mobile work reader formats Markdown tables, code, headings and lists, preserving up to 24,000 characters in new answer records. Public HTTPS verification remains pending.
 
 # TwinRelay 1.6.0 / 双栖信使 1.6.0
 

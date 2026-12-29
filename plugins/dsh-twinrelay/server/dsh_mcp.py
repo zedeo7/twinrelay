@@ -48,7 +48,7 @@ TIMEOUT = 100
 ANSWER_LIMIT = 24000
 CODEX_RELAY_MARKER = "[TwinRelay linked message]"
 CODEX_RELAY_PREFIX = CODEX_RELAY_MARKER + "\n\n"
-VERSION = "1.6.0-preview.3"
+VERSION = "1.6.0-preview.4"
 PROTOCOLS = {"2025-03-26", "2025-06-18", "2025-11-25"}
 STATUS = {
     "name": "connection_status",
@@ -129,7 +129,29 @@ def result(message, error=False, structured=None):
 
 
 def codex_executable():
-    return os.environ.get("DSH_BRIDGE_CODEX") or shutil.which("codex.exe")
+    configured = os.environ.get("DSH_BRIDGE_CODEX")
+    if configured:
+        return configured
+    on_path = shutil.which("codex.exe")
+    if on_path:
+        return on_path
+    local = os.environ.get("LOCALAPPDATA")
+    if os.name != "nt" or not local:
+        return None
+    # Desktop installs the CLI in a versioned directory that may not be on PATH
+    # in a regular PowerShell window.
+    root = Path(local) / "OpenAI" / "Codex" / "bin"
+    candidates = []
+    try:
+        for executable in root.glob("*/codex.exe"):
+            try:
+                if executable.is_file():
+                    candidates.append((executable.stat().st_mtime_ns, executable))
+            except OSError:
+                continue
+    except OSError:
+        return None
+    return str(max(candidates)[1]) if candidates else None
 
 
 def connection_status():
@@ -339,7 +361,7 @@ def dsh_desktop_call(endpoint, operation, payload, timeout):
         connection.request("POST", operation, json.dumps(payload, ensure_ascii=True),
                            {"Authorization": "Bearer " + token, "Content-Type": "application/json"})
         response = connection.getresponse()
-        return response.status, json.loads(response.read(180000).decode("utf-8"))
+        return response.status, json.loads(response.read(4 * 1024 * 1024).decode("utf-8"))
     except (OSError, ValueError, http.client.HTTPException):
         return 503, {"error": "The local DSH Desktop connector did not respond."}
     finally:
@@ -494,7 +516,7 @@ def codex_native_turns(state):
         if not asks or not answers or any(CODEX_RELAY_MARKER in ask for ask in asks):
             continue
         task = "\n".join(asks)[:800]
-        answer = answers[-1][:1600]
+        answer = answers[-1][:ANSWER_LIMIT]
         if (task, answer) in saved_tasks:
             continue
         seconds = turn.get("completedAt") or turn.get("startedAt") or thread.get("updatedAt")
@@ -517,7 +539,7 @@ def linked_turns(state):
                 target TEXT, event_id TEXT, at TEXT, task TEXT, answer TEXT,
                 PRIMARY KEY (target, event_id))""")
             database.executemany("INSERT OR REPLACE INTO turns VALUES (?, ?, ?, ?, ?)", [
-                (turn["target"], str(turn["key"]), turn["at"], turn["task"][:800], turn["answer"][:1600])
+                (turn["target"], str(turn["key"]), turn["at"], turn["task"][:800], turn["answer"][:ANSWER_LIMIT])
                 for turn in fresh if turn.get("key") is not None
             ])
             database.execute("DELETE FROM turns WHERE target = 'codex' AND instr(task, ?) > 0", (CODEX_RELAY_MARKER,))
@@ -560,10 +582,21 @@ def save_conversation(directory, state):
     staged.replace(directory / "conversation.json")
 
 
+def codex_thread_link(thread_id):
+    if not isinstance(thread_id, str):
+        return None
+    try:
+        return f"codex://threads/{UUID(thread_id)}"
+    except ValueError:
+        return None
+
+
 def conversation_details(state):
     details = {key: state[key] for key in ("conversationId", "workspace", "sessions", "turnCount")}
     if state.get("codexSidebar"):
         details["codexSidebar"] = True
+    if link := codex_thread_link(state["sessions"].get("codex")):
+        details["codexLink"] = link
     if state.get("dshDesktop"):
         details.update(dshDesktop=True, nativeWorkspaceId=state.get("nativeWorkspaceId"))
     return details
@@ -657,7 +690,7 @@ def relay_message(task=None, workspace=None, label=None, conversation_id=None, t
                         state["codexSidebar"] = False
                 state["turnCount"] += 1
                 state["turns"] = (state["turns"] + [{
-                    "target": target, "task": task[:800], "answer": payload["text"][:1600],
+                    "target": target, "task": task[:800], "answer": payload["text"][:ANSWER_LIMIT],
                     "at": datetime.now(timezone.utc).isoformat(),
                 }])[-30:]
                 save_conversation(directory, state)
@@ -766,7 +799,12 @@ def single_call():
 
 
 if __name__ == "__main__":
-    if "--call" in sys.argv[1:]:
+    if "--find-codex" in sys.argv[1:]:
+        executable = codex_executable()
+        if not executable:
+            sys.exit(1)
+        print(executable)
+    elif "--call" in sys.argv[1:]:
         single_call()
     else:
         serve()

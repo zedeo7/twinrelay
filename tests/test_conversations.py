@@ -93,3 +93,13 @@ class ConversationTests(unittest.TestCase):
                           "</source_thread_id><input>synthetic prompt</input></codex_delegation>"}
         self.assertEqual(bridge.codex_app_delegation(item), "synthetic prompt")
         self.assertIsNone(bridge.codex_app_delegation(dict(item, namespace="unrelated_tool")))
+
+    def test_linked_work_answer_is_preserved_beyond_old_short_preview(self):
+        answer = "detailed review " * 340
+        with TemporaryDirectory() as directory, patch.dict(os.environ, {"TWINRELAY_DATA_HOME": directory}):
+            with patch.object(bridge, "run_codex", return_value=bridge.native_result(answer, "native-codex")), \
+                 patch.object(bridge, "show_codex_thread", return_value=True):
+                created = bridge.relay_message("Review code", target="codex")["structuredContent"]
+            record = bridge.conversation_dir(created["conversationId"]) / "conversation.json"
+            saved = json.loads(record.read_text(encoding="utf-8"))
+            self.assertEqual(saved["turns"][0]["answer"], answer)

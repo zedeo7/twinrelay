@@ -6,12 +6,15 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $python = (Get-Command python.exe -ErrorAction Stop).Source
-$codex = (Get-Command codex.exe -ErrorAction Stop).Source
 $bridge = Join-Path $PSScriptRoot 'plugins/deepseek-harness/server/dsh_mcp.py'
 $dshBundle = Join-Path $PSScriptRoot 'plugins/dsh-twinrelay'
 
 & $python -c 'import sys; sys.exit(sys.version_info < (3, 9))'
 if ($LASTEXITCODE -ne 0) { throw 'TwinRelay requires Python 3.9 or later.' }
+$codex = & $python $bridge --find-codex
+if ($LASTEXITCODE -ne 0 -or -not $codex) {
+    throw 'Codex CLI not found. Install Codex Desktop or set DSH_BRIDGE_CODEX to codex.exe.'
+}
 
 if (-not $PrintReverseConfig) {
     $dshExe = Join-Path $DshHome 'DeepSeek Harness.exe'
