@@ -14,6 +14,12 @@ if (-not $PrintReverseConfig) {
     if ($LASTEXITCODE -ne 0) { throw 'Could not register the TwinRelay marketplace.' }
     & $codex plugin add deepseek-harness@local-dsh
     if ($LASTEXITCODE -ne 0) { throw 'Could not install the TwinRelay plugin.' }
+    $dshProfile = Join-Path $env:USERPROFILE '.dsh/profiles/desktop/cordis.patch.yml'
+    if (Test-Path -LiteralPath $dshProfile -PathType Leaf) {
+        & (Join-Path $PSScriptRoot 'Install-TwinRelayDshDesktop.ps1')
+    } else {
+        Write-Host 'Open DSH once, then run Install-TwinRelayDshDesktop.ps1 to enable its native sidebar.'
+    }
     Write-Host 'TwinRelay installed. Open a new Codex session to load it.'
 }
 

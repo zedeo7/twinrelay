@@ -2,3 +2,7 @@ __pycache__/
 *.py[cod]
 .env
 .credentials.yaml
+
+# Local TwinRelay state and connector credentials
+conversations/
+dsh-desktop.json

@@ -1,13 +1,19 @@
 """Local stdio MCP bridge for DeepSeek Harness."""
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
+from functools import lru_cache
+import http.client
 import json
 import os
+from queue import Empty, Queue
 from pathlib import Path
 import re
+import sqlite3
 import subprocess
 import sys
+from threading import Thread
+from time import monotonic
 import shutil
 from tempfile import TemporaryDirectory
 from uuid import UUID, uuid4
@@ -35,7 +41,9 @@ REVERSE = "--to-codex" in sys.argv[1:]
 BATCH_LIMIT = 3
 TIMEOUT = 100
 ANSWER_LIMIT = 24000
-VERSION = "1.4.0"
+CODEX_RELAY_MARKER = "[TwinRelay linked message]"
+CODEX_RELAY_PREFIX = CODEX_RELAY_MARKER + "\n\n"
+VERSION = "1.6.0-preview.3"
 PROTOCOLS = {"2025-03-26", "2025-06-18", "2025-11-25"}
 STATUS = {
     "name": "connection_status",
@@ -279,6 +287,9 @@ def run_codex(task, cwd, *, persistent=False, session_id=None):
                 env=dict(os.environ, DSH_CODEX_DELEGATED="1"),
             )
             if run.returncode or not output.is_file():
+                if "already has an active writer" in run.stderr:
+                    return result("Codex Desktop is holding this thread open. Continue in Codex Desktop "
+                                  "or release the thread there before sending from Pocket.", True)
                 return result(f"Codex CLI failed (exit {run.returncode}). Check Codex login and connectivity.", True)
             answer = output.read_text(encoding="utf-8").strip()
             if not persistent:
@@ -298,6 +309,218 @@ def data_root():
     local = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
     return Path(os.environ.get("TWINRELAY_DATA_HOME") or local / "TwinRelay") / "conversations"
 
+
+def dsh_desktop_endpoint():
+    try:
+        info = json.loads((data_root().parent / "dsh-desktop.json").read_text(encoding="utf-8"))
+        port, token = info.get("port"), info.get("token")
+        if type(port) is int and 1 <= port <= 65535 and isinstance(token, str) and re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
+            return port, token
+    except (OSError, ValueError, AttributeError):
+        pass
+    return None
+
+
+def dsh_desktop_call(endpoint, operation, payload, timeout):
+    port, token = endpoint
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+    try:
+        connection.request("POST", operation, json.dumps(payload, ensure_ascii=True),
+                           {"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+        response = connection.getresponse()
+        return response.status, json.loads(response.read(180000).decode("utf-8"))
+    except (OSError, ValueError, http.client.HTTPException):
+        return 503, {"error": "The local DSH Desktop connector did not respond."}
+    finally:
+        connection.close()
+
+
+def desktop_dsh_turns(state):
+    endpoint = dsh_desktop_endpoint()
+    if not endpoint or not state.get("dshDesktop"):
+        return []
+    status, payload = dsh_desktop_call(endpoint, "/turns", {"conversationId": state["conversationId"]}, 5)
+    if status != 200 or not isinstance(payload.get("turns"), list):
+        return []
+    return [dict(turn, target="deepseek-harness", source="desktop") for turn in payload["turns"]
+            if isinstance(turn, dict) and isinstance(turn.get("at"), str)]
+
+
+def send_desktop_dsh(endpoint, state, prompt):
+    if not endpoint:
+        return result("Open DSH Desktop to resume this native session.", True)
+    status, payload = dsh_desktop_call(endpoint, "/send", {
+        "conversationId": state["conversationId"], "requestId": str(uuid4()), "prompt": prompt,
+    }, TIMEOUT)
+    session_id = payload.get("sessionId")
+    if status == 200 and isinstance(session_id, str) and isinstance(payload.get("text"), str):
+        response = native_result(payload["text"], session_id)
+    else:
+        response = result(str(payload.get("error", "DSH native turn did not complete.")), True)
+    if isinstance(session_id, str):
+        response["structuredContent"].update(sessionId=session_id, dshDesktop=True,
+                                             nativeWorkspaceId=payload.get("workspaceId"))
+    return response
+
+
+def codex_app_request(executable, method, params, timeout=6):
+    """Use the local stdio App Server; never open a network listener."""
+    if not executable:
+        return None
+    process = None
+    try:
+        process = subprocess.Popen([executable, "app-server", "--listen", "stdio://"],
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                   encoding="utf-8", errors="replace")
+        inbox = Queue()
+
+        def collect():
+            for line in process.stdout:
+                try:
+                    value = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(value, dict) and value.get("id") in (1, 2):
+                    inbox.put(value)
+            inbox.put({})
+
+        def send(message):
+            process.stdin.write(json.dumps(message) + "\n")
+            process.stdin.flush()
+
+        Thread(target=collect, daemon=True).start()
+        send({"id": 1, "method": "initialize", "params": {
+            "clientInfo": {"name": "twinrelay", "version": VERSION},
+            "capabilities": {"experimentalApi": True},
+        }})
+        if "result" not in inbox.get(timeout=timeout):
+            return None
+        send({"method": "initialized"})
+        send({"id": 2, "method": method, "params": params})
+        return inbox.get(timeout=timeout).get("result")
+    except (OSError, Empty):
+        return None
+    finally:
+        if process is not None:
+            if process.poll() is None:
+                process.kill()
+            process.wait()
+            process.stdin.close()
+            process.stdout.close()
+
+
+def show_codex_thread(session_id, label):
+    executable = codex_executable()
+    if not executable:
+        return False
+    sidebar_name = "TwinRelay"
+    with conversation_lock(data_root()):
+        cursor = None
+        section = None
+        for _ in range(10):
+            params = {"limit": 100, "cursor": cursor}
+            page = codex_app_request(executable, "threadSection/list", params)
+            if not isinstance(page, dict):
+                return False
+            section = next((item for item in page.get("data", []) if item.get("name") == sidebar_name), None)
+            cursor = page.get("nextCursor")
+            if section or not cursor:
+                break
+        if not section and cursor:
+            return False
+        if not section:
+            created = codex_app_request(executable, "threadSection/create", {"name": sidebar_name})
+            section = (created or {}).get("section")
+        if not section or not section.get("id"):
+            return False
+        codex_app_request(executable, "thread/name/set",
+                          {"threadId": session_id, "name": label or "TwinRelay linked conversation"})
+        return codex_app_request(executable, "thread/section/move",
+                                 {"threadId": session_id, "sectionId": section["id"]}) is not None
+
+
+@lru_cache(maxsize=32)
+def read_codex_thread(executable, session_id, time_window):
+    response = codex_app_request(executable, "thread/read", {"threadId": session_id, "includeTurns": True})
+    return (response or {}).get("thread", {})
+
+
+def codex_app_delegation(item):
+    if (item.get("type"), item.get("namespace"), item.get("name"), item.get("kind")) != (
+        "functionCallOutput", "codex_app", "send_message_to_thread", "delegation",
+    ):
+        return None
+    raw = item.get("output")
+    if not isinstance(raw, str) or len(raw) > 24000:
+        return None
+    wrapped = re.fullmatch(
+        r"<codex_delegation>\s*<source_thread_id>[0-9a-f-]{36}</source_thread_id>\s*"
+        r"<input>(.*?)</input>\s*</codex_delegation>", raw, re.DOTALL,
+    )
+    return wrapped.group(1) if wrapped else None
+
+
+def codex_native_turns(state):
+    session_id = state["sessions"].get("codex")
+    if not session_id:
+        return []
+    thread = read_codex_thread(codex_executable(), session_id, int(monotonic() / 4))
+    rows = []
+    saved_tasks = {(turn["task"], turn["answer"]) for turn in state["turns"] if turn["target"] == "codex"}
+    for turn in thread.get("turns", [])[-30:]:
+        if turn.get("status") != "completed":
+            continue
+        asks = []
+        answers = []
+        for item in turn.get("items", []):
+            if item.get("type") == "userMessage":
+                asks.extend(part["text"] for part in item.get("content", [])
+                            if part.get("type") == "text" and isinstance(part.get("text"), str))
+            if delegated := codex_app_delegation(item):
+                asks.append(delegated)
+            if item.get("type") == "agentMessage" and item.get("text"):
+                answers.append(item["text"])
+        if not asks or not answers or any(CODEX_RELAY_MARKER in ask for ask in asks):
+            continue
+        task = "\n".join(asks)[:800]
+        answer = answers[-1][:1600]
+        if (task, answer) in saved_tasks:
+            continue
+        seconds = turn.get("completedAt") or turn.get("startedAt") or thread.get("updatedAt")
+        if not isinstance(seconds, (int, float)):
+            continue
+        when = datetime.fromtimestamp(seconds, timezone.utc).isoformat()
+        rows.append({"target": "codex", "source": "desktop", "task": task,
+                     "answer": answer, "at": when, "key": turn.get("id")})
+    return rows
+
+
+def linked_turns(state):
+    fresh = desktop_dsh_turns(state) + codex_native_turns(state)
+    mirror = conversation_dir(state["conversationId"]) / "desktop-turns.sqlite3"
+    if not fresh and not mirror.is_file():
+        return state["turns"]
+    try:
+        with closing(sqlite3.connect(str(mirror), timeout=2)) as database, database:
+            database.execute("""CREATE TABLE IF NOT EXISTS turns (
+                target TEXT, event_id TEXT, at TEXT, task TEXT, answer TEXT,
+                PRIMARY KEY (target, event_id))""")
+            database.executemany("INSERT OR REPLACE INTO turns VALUES (?, ?, ?, ?, ?)", [
+                (turn["target"], str(turn["key"]), turn["at"], turn["task"][:800], turn["answer"][:1600])
+                for turn in fresh if turn.get("key") is not None
+            ])
+            database.execute("DELETE FROM turns WHERE target = 'codex' AND instr(task, ?) > 0", (CODEX_RELAY_MARKER,))
+            database.execute("""DELETE FROM turns WHERE rowid IN (
+                SELECT rowid FROM turns ORDER BY at DESC, rowid DESC LIMIT -1 OFFSET 100)""")
+            cached = [
+                {"target": target, "key": event_id, "at": at, "task": task,
+                 "answer": answer, "source": "desktop"}
+                for target, event_id, at, task, answer in database.execute(
+                    "SELECT target, event_id, at, task, answer FROM turns ORDER BY at, rowid")
+            ]
+    except sqlite3.Error:
+        cached = fresh
+    return sorted(state["turns"] + cached, key=lambda turn: turn["at"])
 
 def conversation_dir(conversation_id):
     return data_root() / str(UUID(conversation_id))
@@ -327,7 +550,12 @@ def save_conversation(directory, state):
 
 
 def conversation_details(state):
-    return {key: state[key] for key in ("conversationId", "workspace", "sessions", "turnCount")}
+    details = {key: state[key] for key in ("conversationId", "workspace", "sessions", "turnCount")}
+    if state.get("codexSidebar"):
+        details["codexSidebar"] = True
+    if state.get("dshDesktop"):
+        details.update(dshDesktop=True, nativeWorkspaceId=state.get("nativeWorkspaceId"))
+    return details
 
 
 def conversation_info(conversation_id=None):
@@ -392,15 +620,30 @@ def relay_message(task=None, workspace=None, label=None, conversation_id=None, t
                 return result("This conversation already has a linked workspace.", True)
             if not cwd.is_dir():
                 return result("The linked workspace no longer exists.", True)
-            prompt = relay_prompt(task, state["turns"], target)
             native_id = state["sessions"].get(target)
+            endpoint = dsh_desktop_endpoint() if target == "deepseek-harness" else None
+            replacing_headless_session = bool(endpoint and native_id and not state.get("dshDesktop"))
+            prompt = relay_prompt(task, linked_turns(state),
+                                  "new-desktop-session" if replacing_headless_session else target)
             if target == "codex":
-                answer = run_codex(prompt, cwd, persistent=True, session_id=native_id)
+                answer = run_codex(CODEX_RELAY_PREFIX + prompt, cwd, persistent=True, session_id=native_id)
+            elif endpoint or state.get("dshDesktop"):
+                answer = send_desktop_dsh(endpoint, state, prompt)
             else:
                 answer = run_dsh(prompt, cwd, state_dir=directory / "dsh", session_id=native_id)
             payload = answer["structuredContent"]
+            if payload.get("dshDesktop"):
+                state.update(dshDesktop=True, nativeWorkspaceId=payload["nativeWorkspaceId"])
+                state["sessions"][target] = payload["sessionId"]
+                if answer["isError"]:
+                    save_conversation(directory, state)
             if not answer["isError"]:
                 state["sessions"][target] = payload["sessionId"]
+                if target == "codex" and not state.get("codexSidebar"):
+                    try:
+                        state["codexSidebar"] = show_codex_thread(payload["sessionId"], state.get("label"))
+                    except OSError:
+                        state["codexSidebar"] = False
                 state["turnCount"] += 1
                 state["turns"] = (state["turns"] + [{
                     "target": target, "task": task[:800], "answer": payload["text"][:1600],

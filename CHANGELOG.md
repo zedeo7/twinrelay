@@ -1,3 +1,11 @@
+# TwinRelay 1.6.0 / 双栖信使 1.6.0
+
+- Native DSH workspace creation, named and pinned chats, and Pocket continuation through the same desktop Host.
+- A persistent Codex TwinRelay sidebar section on supported App Server builds.
+- Completed native desktop text turns from both agents appear in Pocket and are cached locally.
+- Pocket conversation picker and temporary HTTPS access with workspace-scoped authentication.
+- Pocket reports a busy Codex Desktop writer instead of starting a competing writer.
+
 # TwinRelay 1.5.0
 
 - Added TwinRelay Pocket, a mobile web console for sending read-only tasks to Codex and DSH and continuing a shared conversation ID.
