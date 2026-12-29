@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="TwinRelay">
+  <title>TwinRelay</title>
+  <rect x="3" y="3" width="122" height="122" rx="27" fill="#111827"/>
+  <rect x="4" y="4" width="120" height="120" rx="26" fill="none" stroke="#334155" stroke-width="2"/>
+  <path d="M30 56h19l28-24h18m-9-9 9 9-9 9" fill="none" stroke="#5EEAD4" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M98 72H79L51 96H33m9-9-9 9 9 9" fill="none" stroke="#C4B5FD" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="28" cy="56" r="7" fill="#5EEAD4"/>
+  <circle cx="100" cy="72" r="7" fill="#C4B5FD"/>
+</svg>

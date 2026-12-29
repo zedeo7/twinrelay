@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "dsh": {
+      "type": "stdio",
+      "command": "python",
+      "args": [
+        "${PLUGIN_ROOT}/server/dsh_mcp.py"
+      ],
+      "tool_timeout_sec": 120
+    }
+  }
+}

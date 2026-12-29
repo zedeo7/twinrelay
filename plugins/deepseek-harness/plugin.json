@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "deepseek-harness",
+  "version": "1.3.0",
+  "description": "Two-way, read-only task delegation between Codex and DeepSeek Harness.",
+  "extensions": {
+    "com.openai": {
+      "requires_local_executor": true,
+      "interface": {
+        "displayName": "双栖信使 · TwinRelay",
+        "logo": "./assets/twinrelay.svg"
+      }
+    }
+  },
+  "repository": "https://github.com/zedeo7/twinrelay"
+}
