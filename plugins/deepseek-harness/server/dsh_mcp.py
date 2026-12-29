@@ -1,4 +1,9 @@
-"""Local stdio MCP bridge for DeepSeek Harness."""
+"""Local bridge for TwinRelay.
+
+Run without flags to serve MCP over stdio for Codex. Pass ``--to-codex`` to
+delegate to Codex, and ``--call`` to execute one tool call from JSON on stdin
+(used by the native DeepSeek Harness plugin).
+"""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -35,7 +40,7 @@ REVERSE = "--to-codex" in sys.argv[1:]
 BATCH_LIMIT = 3
 TIMEOUT = 100
 ANSWER_LIMIT = 24000
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 PROTOCOLS = {"2025-03-26", "2025-06-18", "2025-11-25"}
 STATUS = {
     "name": "connection_status",
@@ -147,6 +152,12 @@ def validate_task(task, workspace, label):
     return None
 
 
+def temporary_root():
+    """Use the caller's writable workspace when a host sandbox blocks the system temp directory."""
+    value = os.environ.get("TWINRELAY_TMP")
+    return value if value and os.path.isdir(value) else None
+
+
 def preview_task(task=None, workspace=None, label=None):
     error = validate_task(task, workspace, label)
     if error:
@@ -207,7 +218,7 @@ def run_dsh(task, cwd, *, state_dir=None, session_id=None):
         return result("Install DeepSeek Harness for Windows in its default location.", True)
     credentials = json.dumps((Path.home() / ".dsh/.credentials.yaml").as_posix(), ensure_ascii=False)
     try:
-        with TemporaryDirectory(prefix="codex-dsh-") as temporary:
+        with TemporaryDirectory(prefix="codex-dsh-", dir=temporary_root()) as temporary:
             home = Path(temporary)
             patch = home / "auth.yml"
             patch.write_text(
@@ -253,7 +264,7 @@ def run_codex(task, cwd, *, persistent=False, session_id=None):
     if not executable:
         return result("Codex CLI executable was not found.", True)
     try:
-        with TemporaryDirectory(prefix="dsh-codex-") as directory:
+        with TemporaryDirectory(prefix="dsh-codex-", dir=temporary_root()) as directory:
             output = Path(directory) / "answer.txt"
             command = [
                 executable, "--ask-for-approval", "never", "--sandbox", "read-only", "exec",
@@ -492,5 +503,27 @@ def serve():
         print(json.dumps(reply, ensure_ascii=True), flush=True)
 
 
+def single_call():
+    """Execute one tool call described by a JSON object on stdin."""
+    try:
+        payload = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+        if not isinstance(payload, dict):
+            raise ValueError
+        name = payload.get("name")
+        arguments = payload.get("arguments", {})
+        if not isinstance(name, str) or not isinstance(arguments, dict):
+            raise ValueError
+        answer = respond({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": name, "arguments": arguments},
+        })
+    except (KeyError, TypeError, AttributeError, ValueError, UnicodeError):
+        answer = result("Invalid TwinRelay call request.", True)
+    sys.stdout.write(json.dumps(answer, ensure_ascii=True) + "\n")
+
+
 if __name__ == "__main__":
-    serve()
+    if "--call" in sys.argv[1:]:
+        single_call()
+    else:
+        serve()

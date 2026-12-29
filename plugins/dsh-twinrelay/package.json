@@ -1,0 +1,32 @@
+{
+  "name": "twinrelay-dsh",
+  "version": "1.5.0",
+  "private": true,
+  "description": "Native DeepSeek Harness tools for two-way, read-only task delegation with Codex.",
+  "type": "module",
+  "repository": "https://github.com/zedeo7/twinrelay",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "server",
+    "locale/*.json",
+    "README.md",
+    "icon.svg",
+    "twinrelay.local.json",
+    "twinrelay.local.example.json"
+  ],
+  "engines": {
+    "dsh": "^0.4.0-rc.2"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

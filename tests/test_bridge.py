@@ -1,10 +1,16 @@
 import importlib.util
+import json
 import os
 from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-server = Path(__file__).resolve().parents[1] / "plugins/deepseek-harness/server/dsh_mcp.py"
+root = Path(__file__).resolve().parents[1]
+server = root / "plugins/deepseek-harness/server/dsh_mcp.py"
+native_server = root / "plugins/dsh-twinrelay/server/dsh_mcp.py"
 spec = importlib.util.spec_from_file_location("twinrelay", server)
 bridge = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bridge)
@@ -43,4 +49,80 @@ class RelayTests(unittest.TestCase):
 
     def test_preview_and_comparison_are_discoverable(self):
         tools = bridge.respond({"method": "tools/list"})["tools"]
-        self.assertTrue({"preview_task", "compare_answers"} <= {tool["name"] for tool in tools})
+        self.assertTrue({
+            "preview_task", "compare_answers", "relay_message", "conversation_info",
+        } <= {tool["name"] for tool in tools})
+
+    def test_single_call_json_roundtrip_does_not_return_prompt(self):
+        payload = json.dumps({
+            "name": "preview_task",
+            "arguments": {"task": "private task", "label": "preview"},
+        })
+        env = {key: value for key, value in os.environ.items() if key != "DSH_CODEX_DELEGATED"}
+        run = subprocess.run(
+            [sys.executable, str(server), "--to-codex", "--call"],
+            input=payload, capture_output=True, encoding="utf-8", timeout=20, env=env,
+        )
+        self.assertEqual(run.returncode, 0, run.stderr)
+        response = json.loads(run.stdout)
+        self.assertFalse(response["isError"])
+        self.assertEqual(response["structuredContent"]["modelRequests"], 0)
+        self.assertNotIn("private task", response["content"][0]["text"])
+
+    def test_single_call_rejects_malformed_input(self):
+        run = subprocess.run(
+            [sys.executable, str(server), "--call"],
+            input="not json", capture_output=True, encoding="utf-8", timeout=20,
+        )
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertTrue(json.loads(run.stdout)["isError"])
+
+    def test_single_call_reaches_conversation_lookup(self):
+        payload = json.dumps({
+            "name": "conversation_info",
+            "arguments": {"conversation_id": "00000000-0000-0000-0000-000000000000"},
+        })
+        with TemporaryDirectory() as data_home:
+            env = {**os.environ, "TWINRELAY_DATA_HOME": data_home}
+            env.pop("DSH_CODEX_DELEGATED", None)
+            run = subprocess.run(
+                [sys.executable, str(server), "--call"],
+                input=payload, capture_output=True, encoding="utf-8", timeout=20, env=env,
+            )
+        self.assertEqual(run.returncode, 0, run.stderr)
+        response = json.loads(run.stdout)
+        self.assertTrue(response["isError"])
+        self.assertIn("Conversation not found", response["structuredContent"]["text"])
+
+    def test_writable_temp_root_keeps_codex_workdir_inside_workspace(self):
+        seen = []
+
+        def fail_run(*args, **kwargs):
+            seen.append(Path(kwargs["cwd"]))
+            raise OSError("stop after checking cwd")
+
+        with TemporaryDirectory() as root, patch.dict(os.environ, {"TWINRELAY_TMP": root}), \
+                patch.object(bridge, "codex_executable", return_value=sys.executable), \
+                patch.object(bridge.subprocess, "run", side_effect=fail_run):
+            response = bridge.run_codex("task", None)
+        self.assertTrue(response["isError"])
+        self.assertEqual(seen[0].parent, Path(root))
+
+    def test_dsh_bundle_contains_the_same_bridge(self):
+        self.assertEqual(server.read_bytes(), native_server.read_bytes())
+
+    def test_dsh_bundle_manifest_and_display_resources(self):
+        bundle = root / "plugins/dsh-twinrelay"
+        manifest = json.loads((bundle / "package.json").read_text(encoding="utf-8"))
+        codex_manifest = json.loads(
+            (root / "plugins/deepseek-harness/plugin.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(manifest["version"], bridge.VERSION)
+        self.assertEqual(codex_manifest["version"], bridge.VERSION)
+        self.assertEqual(manifest["dsh"]["bundle"]["patch"], "./cordis.patch.yml")
+        self.assertTrue((bundle / "cordis.patch.yml").is_file())
+        for language in ("en", "zh"):
+            locale = json.loads((bundle / f"locale/{language}.json").read_text(encoding="utf-8"))
+            self.assertTrue(locale["meta"]["title"])
+            self.assertTrue(locale["meta"]["description"])
+        self.assertLess((bundle / "icon.svg").stat().st_size, 256 * 1024)

@@ -2,3 +2,4 @@ __pycache__/
 *.py[cod]
 .env
 .credentials.yaml
+plugins/dsh-twinrelay/twinrelay.local.json

@@ -1,27 +1,95 @@
 [CmdletBinding()]
-param([switch]$PrintReverseConfig)
+param(
+    [switch]$PrintReverseConfig,
+    [string]$DshHome = (Join-Path $env:LOCALAPPDATA 'Programs\DeepSeek Harness')
+)
 
 $ErrorActionPreference = 'Stop'
 $python = (Get-Command python.exe -ErrorAction Stop).Source
 $codex = (Get-Command codex.exe -ErrorAction Stop).Source
 $bridge = Join-Path $PSScriptRoot 'plugins/deepseek-harness/server/dsh_mcp.py'
+$dshBundle = Join-Path $PSScriptRoot 'plugins/dsh-twinrelay'
 
 & $python -c 'import sys; sys.exit(sys.version_info < (3, 9))'
 if ($LASTEXITCODE -ne 0) { throw 'TwinRelay requires Python 3.9 or later.' }
 
 if (-not $PrintReverseConfig) {
+    $dshExe = Join-Path $DshHome 'DeepSeek Harness.exe'
+    if (-not (Test-Path -LiteralPath $dshExe -PathType Leaf)) {
+        throw "DeepSeek Harness was not found at '$dshExe'. Add the local bundle from DSH's Plugins > Add plugin screen instead."
+    }
+    if (Get-Process -Name 'DeepSeek Harness' -ErrorAction SilentlyContinue) {
+        throw "Fully quit DeepSeek Harness before running this installer so it can add the bundle safely. Reopen DSH afterward, or add '$dshBundle' from Plugins > Add plugin while DSH is open."
+    }
+}
+
+function Invoke-DshCli {
+    param([string[]]$Arguments)
+
+    $dshExe = Join-Path $DshHome 'DeepSeek Harness.exe'
+    if (-not (Test-Path -LiteralPath $dshExe -PathType Leaf)) {
+        throw "DeepSeek Harness was not found at '$dshExe'. Add the local bundle from DSH's Plugins > Add plugin screen instead."
+    }
+    $quoted = $Arguments | ForEach-Object {
+        if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ }
+    }
+    $start = New-Object System.Diagnostics.ProcessStartInfo
+    $start.FileName = $dshExe
+    $start.Arguments = $quoted -join ' '
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $start.EnvironmentVariables['ELECTRON_RUN_AS_NODE'] = '1'
+    $process = [System.Diagnostics.Process]::Start($start)
+    $stdout = $process.StandardOutput.ReadToEndAsync()
+    $stderr = $process.StandardError.ReadToEndAsync()
+    if (-not $process.WaitForExit(120000)) {
+        $process.Kill()
+        throw 'Timed out while adding the TwinRelay bundle to DeepSeek Harness.'
+    }
+    return [pscustomobject]@{
+        ExitCode = $process.ExitCode
+        Output = $stdout.Result
+        Error = $stderr.Result
+    }
+}
+
+if (-not $PrintReverseConfig) {
     & $codex plugin marketplace add $PSScriptRoot
     if ($LASTEXITCODE -ne 0) { throw 'Could not register the TwinRelay marketplace.' }
     & $codex plugin add deepseek-harness@local-dsh
-    if ($LASTEXITCODE -ne 0) { throw 'Could not install the TwinRelay plugin.' }
-    Write-Host 'TwinRelay installed. Open a new Codex session to load it.'
+    if ($LASTEXITCODE -ne 0) { throw 'Could not install the TwinRelay plugin for Codex.' }
+
+    $localConfig = [ordered]@{
+        python = $python
+        codex = $codex
+        toolTimeoutMs = 115000
+    } | ConvertTo-Json
+    $localConfigPath = Join-Path $dshBundle 'twinrelay.local.json'
+    [System.IO.File]::WriteAllText($localConfigPath, $localConfig + "`n", [System.Text.UTF8Encoding]::new($false))
+
+    Write-Host 'Installing the native TwinRelay tools into DeepSeek Harness...'
+    $dshCli = Join-Path $DshHome 'resources\app.asar\dsh\node_modules\@deepseek-ai\dsh-desktop-host\lib\cli.js'
+    $dshResult = Invoke-DshCli -Arguments @(
+        '--expose-internals',
+        $dshCli,
+        'plugin', '--profile', 'desktop', 'add', $dshBundle
+    )
+    if ($dshResult.ExitCode -ne 0) {
+        $details = ($dshResult.Error + "`n" + $dshResult.Output).Trim()
+        throw "Could not install the DSH bundle. In DSH, use Plugins > Add plugin and choose '$dshBundle'.`n$details"
+    }
+    Write-Host 'TwinRelay installed. Open a new Codex session and a new DeepSeek Harness session (restart DSH if its tools do not appear).'
 }
 
-[ordered]@{
-    serverName = 'codex_messenger'
-    transport = 'stdio'
-    command = $python
-    args = @($bridge, '--to-codex')
-    env = @{ DSH_BRIDGE_CODEX = $codex }
-    toolCallTimeoutMs = 115000
-} | ConvertTo-Json -Depth 4
+if ($PrintReverseConfig) {
+    [ordered]@{
+        serverName = 'codex_messenger'
+        transport = 'stdio'
+        command = $python
+        args = @($bridge, '--to-codex')
+        env = @{ DSH_BRIDGE_CODEX = $codex }
+        toolCallTimeoutMs = 115000
+    } | ConvertTo-Json -Depth 4
+}
