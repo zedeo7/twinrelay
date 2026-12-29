@@ -25,7 +25,7 @@ codex plugin marketplace add .
 codex plugin add deepseek-harness@local-dsh
 ```
 
-## 五个工具 · Five tools
+## 工具 · Tools
 
 | MCP tool | 中文 | English |
 | --- | --- | --- |
@@ -33,11 +33,29 @@ codex plugin add deepseek-harness@local-dsh
 | `run_batch` | 同时派发最多三项独立任务，按提交顺序回传，可为每项加标签。 | Run up to three independent tasks concurrently; results preserve input order and optional labels. |
 | `compare_answers` | 把同一个问题并行发给两边，分别回传答案，保留分歧。 | Send the same question to both agents and keep their answers separate. |
 | `preview_task` | 在调用模型之前，查看目的端、工作目录和超时设置。 | Preview the destination, starting directory, and timeout without contacting a model. |
+| `relay_message` | 新建或续接联动会话。 | Start or continue a linked conversation. |
+| `conversation_info` | 查看联动工作区和会话编号。 | Inspect a link's workspace and session IDs locally. |
 | `connection_status` | 检查能否找到本地程序，不请求模型。 | Check local executable discovery without calling a model. |
 
 在 Codex 中说「用双栖信使，把 README 和安装脚本分开交给 DSH 审阅」。在 DSH 中说「用 codex_messenger 请 Codex 对这段文档提修改意见」。想看两边的独立答案时，明确说「让两边各做一遍，列出分歧」。
 
 In Codex, ask TwinRelay to send separate README and installer reviews to DSH. In DSH, ask `codex_messenger` to get a Codex review. For a second opinion, explicitly ask for independent answers from both engines.
+
+## 联动会话 · Linked conversations
+
+需要多轮协作时，用 `relay_message` 发起联动会话。省略 `conversation_id` 会新建联动 ID；同时省略工作目录会自动建一个空目录。也可以在首轮给出已有目录的绝对路径。接收端第一次收到消息时创建自己的原生会话，之后用同一个联动 ID 就会续接。
+
+Use `relay_message` for multi-turn collaboration. Omit `conversation_id` to create a link. An empty workspace is created automatically unless you provide an existing absolute path on the first turn. The receiving agent creates its native session on demand; later turns reuse that session.
+
+例如，在 Codex 里说「新建联动会话，让 DSH 起草测试方案，把联动 ID 给我」。再到 DSH 里说「用这个联动 ID 请 Codex 审阅刚才的方案」。把同一个 ID 带回 Codex，可以继续请 DSH 修订。未指定 `target` 时，默认把任务交给另一端。
+
+For example, ask Codex to start a linked conversation and have DSH draft a test plan. In DSH, use the same link ID to get a Codex review. Back in Codex, reuse the ID to ask DSH for revisions. The default target is the other agent.
+
+- `conversation_info` 在本机查看联动目录、两个原生会话 ID 和轮次，无需调用模型。 It shows the workspace, native session IDs and turn count without a model request.
+- 两端使用同一个目录。每轮只交接上次接收之后最多三条对端的任务和答复片段，已有的本端上下文由原生会话保留。 Both agents use the same directory. Each turn sends up to three bounded request-and-answer excerpts from the other agent since the target last participated; the target retains its own history natively.
+- 联动记录默认在 `%LOCALAPPDATA%\TwinRelay\conversations`，可用 `TWINRELAY_DATA_HOME` 自定义根目录。两边须指向同一位置。原生会话由各自的 CLI 持久化。桌面侧栏是否显示取决于客户端；当前不镜像桌面聊天。 Relay records default to `%LOCALAPPDATA%\TwinRelay\conversations`. Set the same `TWINRELAY_DATA_HOME` on both sides to override the root. Each CLI persists its native session. Sidebar visibility depends on the client; existing desktop chats are not mirrored.
+- 任务以只读权限运行。交接片段可能发给另一侧的模型服务，只为可跨服务共享的内容使用联动会话。 Tasks run read-only. Handoff excerpts may be sent to the other provider, so use a link only for material you intend to share across providers.
+
 
 ## 数据与权限 · Data and permissions
 

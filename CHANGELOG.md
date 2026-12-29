@@ -1,3 +1,9 @@
+# TwinRelay 1.4.0 / 双栖信使 1.4.0
+
+- Persistent relay conversations with a shared, optionally generated workspace and one native session per engine.
+- 同一个联动 ID 可在 Codex 与 DSH 两侧使用，自动交接最近的对端任务和答复。
+- Local session lookup and per-conversation locking to prevent overlapping turns.
+
 # TwinRelay 1.3.0 / 双栖信使 1.3.0
 
 - 双端对照：让 Codex 和 DSH 对同一个问题独立作答。 Compare independent answers from Codex and DSH.
