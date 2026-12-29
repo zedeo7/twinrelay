@@ -1,3 +1,9 @@
+# TwinRelay 1.5.0
+
+- Added TwinRelay Pocket, a mobile web console for sending read-only tasks to Codex and DSH and continuing a shared conversation ID.
+- Added LAN access, temporary Cloudflare Quick Tunnels, and support for a fixed hostname protected by Cloudflare Access.
+- Added a Windows Pocket launcher.
+
 # TwinRelay 1.4.0 / 双栖信使 1.4.0
 
 - Persistent relay conversations with a shared, optionally generated workspace and one native session per engine.

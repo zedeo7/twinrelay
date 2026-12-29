@@ -1,0 +1,29 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)]
+    [string]$Workspace,
+    [ValidateSet('Local', 'LAN', 'QuickTunnel', 'NamedTunnel')]
+    [string]$Mode = 'LAN',
+    [string]$PublicUrl,
+    [string]$Cloudflared,
+    [ValidateRange(1, 65535)]
+    [int]$Port = 8765
+)
+
+$ErrorActionPreference = 'Stop'
+$python = (Get-Command python.exe -ErrorAction Stop).Source
+$scriptPath = Join-Path $PSScriptRoot 'plugins/deepseek-harness/server/pocket.py'
+$launchArgs = @($scriptPath, '--workspace', $Workspace, '--port', $Port)
+switch ($Mode) {
+    'LAN' { $launchArgs += '--lan' }
+    'QuickTunnel' {
+        $launchArgs += '--quick-tunnel'
+        if ($Cloudflared) { $launchArgs += @('--cloudflared', $Cloudflared) }
+    }
+    'NamedTunnel' {
+        if (-not $PublicUrl) { throw 'NamedTunnel requires -PublicUrl.' }
+        $launchArgs += @('--public-url', $PublicUrl)
+    }
+}
+& $python @launchArgs
+exit $LASTEXITCODE

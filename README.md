@@ -57,6 +57,26 @@ For example, ask Codex to start a linked conversation and have DSH draft a test 
 - 任务以只读权限运行。交接片段可能发给另一侧的模型服务，只为可跨服务共享的内容使用联动会话。 Tasks run read-only. Handoff excerpts may be sent to the other provider, so use a link only for material you intend to share across providers.
 
 
+## 手机网页 · TwinRelay Pocket
+
+在 TwinRelay 项目根目录运行以下命令，把路径改成要联动的工作目录。手机和电脑连同一个 Wi-Fi，在手机浏览器打开终端显示的地址并输入临时口令。
+
+```powershell
+python plugins/deepseek-harness/server/pocket.py --workspace "C:/path/to/project" --lan
+```
+
+在网页选择 Codex 或 DSH，发送任务并查看结果。勾选“接着上次对话”可在两个代理之间切换并保留同一个联动 ID。也可以粘贴 TwinRelay 已有的联动 ID，继续同一个工作目录下的会话。任务使用 TwinRelay 原有的只读权限。
+
+临时公网访问使用 Quick Tunnel，模式参考 [dsh-pocket](https://github.com/shaobeichen/dsh-pocket)。在 Windows 上可用 `winget install --id Cloudflare.cloudflared -e` 安装连接器。重开 PowerShell 后运行：
+
+```powershell
+.\Start-TwinRelayPocket.ps1 -Workspace "C:/path/to/project" -Mode QuickTunnel
+```
+
+终端会输出临时 HTTPS 地址和独立访问口令。把地址在手机浏览器打开，输入口令即可。按 Ctrl+C 同时关闭网页服务和临时隧道。每次重启会生成新的公网地址和口令。连接器未加入 PATH 时可传 `-Cloudflared C:/path/to/cloudflared.exe`。
+
+如需固定域名和邮箱登录，把 `--lan` 改为 `--public-url https://codex.example.com`，并将域名换成自己的。公网模式只监听 `127.0.0.1:8765`。在 Cloudflare Zero Trust 中为该域名配置 Access 应用和邮箱允许列表，再配置命名 Tunnel 指向 `http://127.0.0.1:8765`，启用 **Protect with Access** 并选择该应用。保持电脑、网页进程和 `cloudflared` 运行。手机先通过 Access 登录，再输入终端口令。[Cloudflare 配置步骤](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/)
+
 ## 数据与权限 · Data and permissions
 
 预览与诊断在本机运行。派单时，任务及目标代理使用的上下文可能发往对应模型服务，并产生账户用量。双端对照会向两个模型服务各发一份任务。批量和对照结果会保留单项错误，任务超时为 100 秒。
