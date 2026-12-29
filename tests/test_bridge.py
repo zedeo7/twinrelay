@@ -35,6 +35,30 @@ class RelayTests(unittest.TestCase):
                 with patch.object(bridge, "REVERSE", True):
                     self.assertTrue(bridge.connection_status()["structuredContent"]["executablePresent"])
 
+    @unittest.skipUnless(os.name == "nt", "Desktop CLI discovery uses Windows install paths")
+    def test_stale_desktop_path_falls_back_to_installed_codex(self):
+        with TemporaryDirectory() as directory, patch.dict(os.environ, {
+            "LOCALAPPDATA": directory,
+            "DSH_BRIDGE_CODEX": str(Path(directory) / "old/codex.exe"),
+        }):
+            candidate = Path(directory) / "OpenAI/Codex/bin/current/codex.exe"
+            candidate.parent.mkdir(parents=True)
+            candidate.touch()
+            with patch.object(bridge.shutil, "which", return_value=None):
+                self.assertEqual(bridge.codex_executable(), str(candidate))
+
+    @unittest.skipUnless(os.name == "nt", "Sidebar locking uses Windows byte-range locks")
+    def test_codex_title_is_set_even_if_sidebar_sections_are_unavailable(self):
+        with TemporaryDirectory() as directory, patch.dict(os.environ, {"TWINRELAY_DATA_HOME": directory}):
+            bridge.data_root().mkdir()
+            with patch.object(bridge, "codex_executable", return_value="codex"), patch.object(
+                bridge, "codex_app_request", side_effect=[{}, None]
+            ) as request:
+                self.assertFalse(bridge.show_codex_thread("thread-id", "Pocket title"))
+            self.assertEqual(request.call_args_list[0].args,
+                             ("codex", "thread/name/set", {"threadId": "thread-id", "name": "Pocket title"}))
+            self.assertEqual(request.call_args_list[1].args[1], "threadSection/list")
+
     def test_desktop_link_accepts_only_a_thread_uuid(self):
         self.assertIsNone(bridge.codex_thread_link("https://example.com"))
         self.assertEqual(bridge.codex_thread_link("01a2c388-6dba-7ae0-96c8-4a823f4509dc"),

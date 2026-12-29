@@ -48,7 +48,7 @@ TIMEOUT = 100
 ANSWER_LIMIT = 24000
 CODEX_RELAY_MARKER = "[TwinRelay linked message]"
 CODEX_RELAY_PREFIX = CODEX_RELAY_MARKER + "\n\n"
-VERSION = "1.6.0-preview.4"
+VERSION = "1.6.0-preview.5"
 PROTOCOLS = {"2025-03-26", "2025-06-18", "2025-11-25"}
 STATUS = {
     "name": "connection_status",
@@ -131,7 +131,10 @@ def result(message, error=False, structured=None):
 def codex_executable():
     configured = os.environ.get("DSH_BRIDGE_CODEX")
     if configured:
-        return configured
+        if Path(configured).is_file():
+            return configured
+        if resolved := shutil.which(configured):
+            return resolved
     on_path = shutil.which("codex.exe")
     if on_path:
         return on_path
@@ -446,6 +449,8 @@ def show_codex_thread(session_id, label):
     executable = codex_executable()
     if not executable:
         return False
+    if label is not None:
+        codex_app_request(executable, "thread/name/set", {"threadId": session_id, "name": label})
     sidebar_name = "TwinRelay"
     with conversation_lock(data_root()):
         cursor = None
@@ -466,8 +471,6 @@ def show_codex_thread(session_id, label):
             section = (created or {}).get("section")
         if not section or not section.get("id"):
             return False
-        codex_app_request(executable, "thread/name/set",
-                          {"threadId": session_id, "name": label or "TwinRelay linked conversation"})
         return codex_app_request(executable, "thread/section/move",
                                  {"threadId": session_id, "sectionId": section["id"]}) is not None
 
@@ -685,7 +688,8 @@ def relay_message(task=None, workspace=None, label=None, conversation_id=None, t
                 state["sessions"][target] = payload["sessionId"]
                 if target == "codex" and not state.get("codexSidebar"):
                     try:
-                        state["codexSidebar"] = show_codex_thread(payload["sessionId"], state.get("label"))
+                        title = (state.get("label") or "TwinRelay linked conversation") if native_id is None else None
+                        state["codexSidebar"] = show_codex_thread(payload["sessionId"], title)
                     except OSError:
                         state["codexSidebar"] = False
                 state["turnCount"] += 1

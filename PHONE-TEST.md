@@ -7,7 +7,7 @@
 ## 1. 在电脑上准备
 
 - 打开 **Codex** 和 **DeepSeek Harness（DSH）**，确认两个应用都已登录，整个测试期间保持电脑开机。
-- **你这台电脑已安装 1.6.0-preview.4，可以直接看第 2 步。** 如果换一台电脑，打开[预览分支](https://github.com/zedeo7/twinrelay/tree/preview/native-sidebar)，点绿色 **Code → Download ZIP**，解压。在包含 `Install-TwinRelay.ps1` 的文件夹空白处右键选择 **在终端中打开**，运行 `.\Install-TwinRelay.ps1`。保留该文件夹，新开一个 Codex 会话。若 DSH 没加载连接器，退出并重新打开 DSH。
+- **你这台电脑已安装 1.6.0-preview.5，可以直接看第 2 步。** 如果换一台电脑，打开[预览分支](https://github.com/zedeo7/twinrelay/tree/preview/native-sidebar)，点绿色 **Code → Download ZIP**，解压。在包含 `Install-TwinRelay.ps1` 的文件夹空白处右键选择 **在终端中打开**，运行 `.\Install-TwinRelay.ps1`。保留该文件夹，新开一个 Codex 会话。若 DSH 没加载连接器，退出并重新打开 DSH。
 
 ## 2. 在电脑上启动手机网页
 

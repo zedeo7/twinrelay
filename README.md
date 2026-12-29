@@ -167,9 +167,9 @@ The native DSH tools place short-lived intermediate files in the current session
 
 ## 预览版融合更新 · Integrated preview
 
-`1.6.0-preview.4` 将 DSH 原生七项工具与同一个 TwinRelay 桥接合并使用。Pocket、Codex 和 DSH 继续共享已有联动会话。Windows 上，普通终端找不到 `codex.exe` 时会自动查找 Codex 桌面版附带的 CLI。手机新建会话可填写名称，方便在桌面侧栏认出它。
+`1.6.0-preview.5` 将 DSH 原生七项工具与同一个 TwinRelay 桥接合并使用。Pocket、Codex 和 DSH 继续共享已有联动会话。Windows 上，普通终端找不到 `codex.exe` 时会自动查找 Codex 桌面版附带的 CLI。手机新建会话可填写名称，方便在桌面侧栏认出它。
 
-`1.6.0-preview.4` uses the same bridge for all seven native DSH tools, the Codex plugin, and Pocket. Existing links remain usable. Pocket discovers the bundled Windows Codex Desktop CLI when it is absent from PATH, and an optional chat name makes new links easier to find in both sidebars.
+`1.6.0-preview.5` uses the same bridge for all seven native DSH tools, the Codex plugin, and Pocket. Existing links remain usable. Pocket discovers the bundled Windows Codex Desktop CLI when it is absent from PATH, and an optional chat name makes new links easier to find in both sidebars.
 
 若原生 DSH 插件与旧 `codex_messenger` 都显示，确认新工具可用后可在 DSH 设置中停用旧连接。正在运行的 Pocket 要重新启动才会加载新版网页。
 

@@ -1,3 +1,8 @@
+# TwinRelay 1.6.0-preview.5
+
+- Fall back to the desktop CLI when a previously configured Codex executable is no longer available.
+- Save a new Codex thread title independently of assigning it to a native sidebar section.
+
 # TwinRelay 1.6.0-preview.4
 
 - 新增原生 DSH 插件 `plugins/dsh-twinrelay`，直接提供七项 TwinRelay 工具：派单、批量、双端对照、联动会话、联动会话查询、预览和连接状态，无需手动配置 MCP。 Add a native DSH bundle exposing all seven TwinRelay tools without manual MCP setup.
