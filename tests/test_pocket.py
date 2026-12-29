@@ -69,3 +69,24 @@ class PocketCatalogTests(unittest.TestCase):
 
     def test_invalid_id_cannot_be_used_as_path(self):
         self.assertIsNone(pocket.record_for("../../private"))
+
+    def test_native_web_link_accepts_clean_local_and_protected_https_origins(self):
+        self.assertEqual(pocket.native_web_url("http://127.0.0.1:3080"), "http://127.0.0.1:3080/")
+        self.assertEqual(pocket.native_web_url("http://192.168.1.44:3080/"), "http://192.168.1.44:3080/")
+        self.assertEqual(pocket.native_web_url("https://dsh.example.org/ui/", public_pocket=True),
+                         "https://dsh.example.org/ui/")
+
+    def test_native_web_link_does_not_forward_credentials_or_insecure_public_origins(self):
+        invalid = (
+            "http://127.0.0.1:3080/?token=test-token",
+            "http://user:password@127.0.0.1/",
+            "http://127.0.0.1:99999/",
+            "http://192.168.1.9/#token",
+            "http://public.example.org/",
+            "javascript:alert(1)",
+        )
+        for value in invalid:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                pocket.native_web_url(value)
+        with self.assertRaises(ValueError):
+            pocket.native_web_url("http://192.168.1.9:3080/", public_pocket=True)

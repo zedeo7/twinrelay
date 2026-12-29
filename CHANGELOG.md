@@ -1,3 +1,9 @@
+# TwinRelay 1.6.0
+
+- Pocket can start the official DSH Web host or link to a separately configured DSH Web endpoint. The native frontend opens in its own tab with DSH authentication.
+- Promotes the tested native sidebars, mobile reader, shared conversation names, and desktop Codex CLI discovery from the preview branch.
+- Native DSH Web is tested locally and on LAN with a phone-sized browser. Public Pocket HTTPS remains unverified.
+
 # TwinRelay 1.6.0-preview.5
 
 - Fall back to the desktop CLI when a previously configured Codex executable is no longer available.
@@ -13,7 +19,7 @@
 
 - Mobile work reader formats Markdown tables, code, headings and lists, preserving up to 24,000 characters in new answer records. Public HTTPS verification remains pending.
 
-# TwinRelay 1.6.0 / 双栖信使 1.6.0
+# Native sidebar preview base / 原生侧栏预览基线
 
 - Native DSH workspace creation, named and pinned chats, and Pocket continuation through the same desktop Host.
 - A persistent Codex TwinRelay sidebar section on supported App Server builds.

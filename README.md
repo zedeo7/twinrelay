@@ -2,7 +2,7 @@
 
 # 双栖信使 · TwinRelay
 
-> **原生侧栏预览 / Native sidebar preview. 公网 HTTPS 尚未验证通过 / Public HTTPS validation is pending.**
+> **TwinRelay 1.6.0. 局域网与原生 DSH Web 可用；公网 HTTPS 尚未验证通过 / Public HTTPS validation is pending.**
 > 桌面侧栏和本机手机尺寸浏览器已经通过验证。用真实手机测试请看 [手机手把手教程](./PHONE-TEST.md)。
 > Native sidebars and local mobile-width testing passed. Follow the [phone test guide](./PHONE-TEST.md) to verify public access on a real phone.
 
@@ -133,6 +133,33 @@ Pocket offers an “Open in Codex Desktop” link when the thread has a native C
 
 On Codex desktop hosts with sidebar tools, ask to pin the existing TwinRelay Codex thread. Pocket incorporates completed text turns from the linked native thread.
 
+### 在 Pocket 打开真正的 DSH Web · Open native DSH Web from Pocket
+
+Pocket 的「打开原生 DSH」入口会打开 DeepSeek Harness 自己的 Web 前端。它在独立标签页运行，使用 DSH 自己的登录。两套页面都保留：Pocket 用于双引擎联动，原生 DSH Web 用于 DSH 的工作区、会话和设置。
+
+The **Open native DSH** button opens the official DeepSeek Harness Web frontend in a separate tab with its own DSH login. Pocket remains available for linked conversations.
+
+**同一 Wi-Fi / Trusted LAN**：把下面的 IP 换成运行 Pocket 的电脑的局域网 IPv4 地址。电脑与手机必须在同一个可信网络。
+
+```powershell
+$test = Join-Path $env:USERPROFILE 'Documents\TwinRelay-Phone-Test'
+New-Item -ItemType Directory -Force -Path $test | Out-Null
+python .\plugins\deepseek-harness\server\pocket.py --workspace $test --lan --dsh-web --dsh-web-host 192.168.0.105
+```
+
+如果 PowerShell 允许运行脚本，也可用 `.\Start-TwinRelayPocket.ps1 -Workspace $test -Mode LAN -DshWeb -DshWebHost 192.168.0.105`。只在这台电脑测试时，运行时把 `--lan --dsh-web-host 192.168.0.105` 去掉，保留 `--dsh-web`。
+
+On the same PC, keep `--dsh-web` and omit the LAN flags. On Wi-Fi, use your PC's private IPv4. The PowerShell launcher also accepts `-Mode LAN -DshWeb -DshWebHost <IP>`.
+
+1. 手机先打开电脑终端显示的 Pocket 地址，输入 **Pocket 访问口令**。 Open Pocket and enter its passcode.
+2. 点 **打开原生 DSH**。首次打开按 DSH 的提示登录，可粘贴电脑终端里单独显示的 **DSH Web login URL**。 Open native DSH and sign in with the separate private DSH login URL shown on the PC.
+3. 在两个标签页之间切换就能回到联动会话。测完按 **Ctrl+C**，Pocket 会同时关闭它启动的 DSH Web。 Switch browser tabs to return to Pocket. Ctrl+C stops both servers started by the launcher.
+
+如果 DSH Web 已有自己的入口，可用 `--dsh-web-url` 绑定不含登录口令的根地址。公网 Pocket 只接受单独受保护的 HTTPS DSH Web 入口，**不会把原生 DSH Web 自动转发到 Pocket 隧道**。DSH 原生页面使用自己的工具权限和工作区设置。不要用公网临时地址测试真实项目。
+
+For an existing DSH Web deployment, point `--dsh-web-url` to its clean root URL. Public Pocket accepts a separately protected HTTPS endpoint only; it does not proxy native DSH Web through the Pocket tunnel. The native DSH host has its own workspace and permissions. Use the LAN path for the first test.
+
+
 ## 手机工作阅读 · Mobile work reader
 
 Pocket 将标题、列表、表格和代码块按类型显示。长代码和表格可独立横向滚动，不会撑宽整个手机页面。新记录每轮保留最多 24,000 字符，以前被截断的旧记录不会自动加长。
@@ -165,11 +192,11 @@ The native DSH tools place short-lived intermediate files in the current session
 - **诊断正常但派单失败 / Diagnostics pass, but delegation fails.** 检查目标应用登录、网络与账户用量。 Check the target app’s login, connectivity, and usage limits.
 - **卸载 / Uninstall.** 先运行 `./Install-TwinRelayDshDesktop.ps1 -Remove` 移除原生侧栏连接配置，再在 DSH 的 **Plugins** 中禁用或移除 **TwinRelay bridge**，删除仍存在的旧 `codex_messenger` 配置，最后运行 `codex plugin remove deepseek-harness@local-dsh`。联动会话文件会保留。 Run `./Install-TwinRelayDshDesktop.ps1 -Remove` to remove the native connector configuration, disable or remove **TwinRelay bridge** in DSH, remove any remaining legacy `codex_messenger` server, then run `codex plugin remove deepseek-harness@local-dsh`. Linked conversation files are kept.
 
-## 预览版融合更新 · Integrated preview
+## 融合更新 · Integrated desktop tools
 
-`1.6.0-preview.5` 将 DSH 原生七项工具与同一个 TwinRelay 桥接合并使用。Pocket、Codex 和 DSH 继续共享已有联动会话。Windows 上，普通终端找不到 `codex.exe` 时会自动查找 Codex 桌面版附带的 CLI。手机新建会话可填写名称，方便在桌面侧栏认出它。
+`1.6.0` 将 DSH 原生七项工具与同一个 TwinRelay 桥接合并使用。Pocket、Codex 和 DSH 继续共享已有联动会话。Windows 上，普通终端找不到 `codex.exe` 时会自动查找 Codex 桌面版附带的 CLI。手机新建会话可填写名称，方便在桌面侧栏认出它。
 
-`1.6.0-preview.5` uses the same bridge for all seven native DSH tools, the Codex plugin, and Pocket. Existing links remain usable. Pocket discovers the bundled Windows Codex Desktop CLI when it is absent from PATH, and an optional chat name makes new links easier to find in both sidebars.
+`1.6.0` uses the same bridge for all seven native DSH tools, the Codex plugin, and Pocket. Existing links remain usable. Pocket discovers the bundled Windows Codex Desktop CLI when it is absent from PATH, and an optional chat name makes new links easier to find in both sidebars.
 
 若原生 DSH 插件与旧 `codex_messenger` 都显示，确认新工具可用后可在 DSH 设置中停用旧连接。正在运行的 Pocket 要重新启动才会加载新版网页。
 

@@ -48,7 +48,7 @@ TIMEOUT = 100
 ANSWER_LIMIT = 24000
 CODEX_RELAY_MARKER = "[TwinRelay linked message]"
 CODEX_RELAY_PREFIX = CODEX_RELAY_MARKER + "\n\n"
-VERSION = "1.6.0-preview.5"
+VERSION = "1.6.0"
 PROTOCOLS = {"2025-03-26", "2025-06-18", "2025-11-25"}
 STATUS = {
     "name": "connection_status",

@@ -1,4 +1,4 @@
-# 手机手把手测试 · TwinRelay 预览版
+# 手机手把手测试 · TwinRelay 1.6.0
 
 > **公网 HTTPS 尚未验证通过。** 两个桌面端和本机手机尺寸浏览器已通过测试。下面是用真实手机补测公网的步骤。
 >
@@ -7,7 +7,7 @@
 ## 1. 在电脑上准备
 
 - 打开 **Codex** 和 **DeepSeek Harness（DSH）**，确认两个应用都已登录，整个测试期间保持电脑开机。
-- **你这台电脑已安装 1.6.0-preview.5，可以直接看第 2 步。** 如果换一台电脑，打开[预览分支](https://github.com/zedeo7/twinrelay/tree/preview/native-sidebar)，点绿色 **Code → Download ZIP**，解压。在包含 `Install-TwinRelay.ps1` 的文件夹空白处右键选择 **在终端中打开**，运行 `.\Install-TwinRelay.ps1`。保留该文件夹，新开一个 Codex 会话。若 DSH 没加载连接器，退出并重新打开 DSH。
+- **已安装 1.6.0 的电脑可以直接看第 2 步。** 换电脑时，从 [v1.6.0 Release](https://github.com/zedeo7/twinrelay/releases/tag/v1.6.0) 下载 Windows ZIP 并解压，在包含 `Install-TwinRelay.ps1` 的目录运行安装器。
 
 ## 2. 在电脑上启动手机网页
 
@@ -50,8 +50,12 @@ python .\plugins\deepseek-harness\server\pocket.py --workspace $test --quick-tun
 - 想确认是不是只有公网有问题：手机连回电脑所在的可信 Wi-Fi，在原 PowerShell 窗口改跑 `.\Start-TwinRelayPocket.ps1 -Workspace $test -Mode LAN`，打开终端打印的局域网地址。能打开只表示同一 Wi-Fi 测试通过。
 - 反馈时告诉我：**移动数据能否打开网页、DSH 和 Codex 是否都能回复、刷新后能否点回旧会话**。请省略访问口令和真实工作内容。
 
-- **Codex CLI executable was not found**: preview.4 discovers the Windows Codex Desktop CLI even when it is not on PATH. Restart Pocket after updating; for a custom installation, set `DSH_BRIDGE_CODEX` to the full executable path in the same terminal before launching Pocket.
+- **Codex CLI executable was not found**: TwinRelay discovers the Windows Codex Desktop CLI even when it is not on PATH. Restart Pocket after updating; for a custom installation, set `DSH_BRIDGE_CODEX` to the full executable path in the same terminal before launching Pocket.
 
 ## Codex 原生手机入口 · Official Codex mobile access
 
 如果只想在手机看真实的 Codex 任务界面、文件改动和审批，在电脑 ChatGPT 应用打开 **设置 → 连接 → 控制此 Mac 或 PC → 设置**，用手机 ChatGPT 扫码配对，再打开 **Codex** 或 **Remote**。电脑需保持在线，手机和电脑需登录同一账户及工作区。这个官方入口独立于 Pocket 的临时 HTTPS。 [OpenAI 官方配对教程](https://learn.chatgpt.com/docs/remote-connections)
+
+## 原生 DSH Web
+
+先用同一 Wi-Fi 测试 [README 里的原生 DSH Web 启动步骤](./README.md#在-pocket-打开真正的-dsh-web--open-native-dsh-web-from-pocket)，在 Pocket 点「打开原生 DSH」。DSH 登录与 Pocket 口令独立。
