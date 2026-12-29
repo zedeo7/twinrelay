@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#10131a"><title>TwinRelay 手机控制台</title>
 <style>
-:root{color-scheme:dark;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#10131a;color:#edf0f5}*{box-sizing:border-box}body{margin:0 auto;max-width:760px;padding:22px 16px 48px}.top{display:flex;justify-content:space-between;align-items:center;margin:8px 0 20px}.brand{font-size:22px;font-weight:700}.pill{font-size:12px;color:#aeb8c8;background:#202632;border-radius:99px;padding:7px 11px}.card{background:#171c25;border:1px solid #29313d;border-radius:18px;padding:16px;margin:12px 0}.hint{color:#9da9ba;font-size:14px;line-height:1.55}.login{display:flex;gap:8px}.input,textarea{width:100%;border:1px solid #323c4b;background:#0f131a;color:#f2f4f7;border-radius:12px;padding:13px;font:inherit}.input{min-width:0}textarea{height:130px;resize:vertical}.btn{border:0;border-radius:12px;background:#c9f46a;color:#10130a;font-weight:700;padding:12px 16px;font:inherit;white-space:nowrap}.btn:disabled{opacity:.5}.send{width:100%;margin-top:10px}.row{display:flex;align-items:center;justify-content:space-between;gap:8px}.switch{font-size:13px;color:#bac4d2;display:flex;gap:8px;align-items:center}.events{white-space:pre-wrap;word-break:break-word;line-height:1.55;font-size:14px;max-height:55vh;overflow:auto}.event{padding:10px 0;border-bottom:1px solid #252d38}.event:last-child{border-bottom:0}.label{color:#94a1b4;font-size:12px;margin-bottom:4px}.error{color:#ff9c9c}.small{font-size:12px;color:#8d99aa}[hidden]{display:none}.composer{display:grid;gap:9px}.composer[hidden],.row[hidden]{display:none}.native{color:#a5f3dc;font-size:14px}.heading{margin:0 0 10px;font-size:16px}.user{color:#d0e5ff}
+:root{color-scheme:dark;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#10131a;color:#edf0f5}*{box-sizing:border-box}body{margin:0 auto;max-width:760px;padding:22px 16px 48px}.top{display:flex;justify-content:space-between;align-items:center;margin:8px 0 20px}.brand{font-size:22px;font-weight:700}.pill{font-size:12px;color:#aeb8c8;background:#202632;border-radius:99px;padding:7px 11px}.card{background:#171c25;border:1px solid #29313d;border-radius:18px;padding:16px;margin:12px 0}.hint{color:#9da9ba;font-size:14px;line-height:1.55}.login{display:flex;gap:8px}.input,textarea{width:100%;border:1px solid #323c4b;background:#0f131a;color:#f2f4f7;border-radius:12px;padding:13px;font:inherit}.input{min-width:0}textarea{height:130px;resize:vertical}.btn{border:0;border-radius:12px;background:#c9f46a;color:#10130a;font-weight:700;padding:12px 16px;font:inherit;white-space:nowrap}.btn:disabled{opacity:.5}.send{width:100%;margin-top:10px}.row{display:flex;align-items:center;justify-content:space-between;gap:8px}.switch{font-size:13px;color:#bac4d2;display:flex;gap:8px;align-items:center}.events{white-space:pre-wrap;word-break:break-word;line-height:1.55;font-size:14px;max-height:55vh;overflow:auto}.event{padding:10px 0;border-bottom:1px solid #252d38}.event:last-child{border-bottom:0}.label{color:#94a1b4;font-size:12px;margin-bottom:4px}.error{color:#ff9c9c}.small{font-size:12px;color:#8d99aa}[hidden]{display:none}.composer{display:grid;gap:9px}.composer[hidden],.row[hidden]{display:none}.native{color:#a5f3dc;font-size:14px}.native-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.native-panel{border-top:1px solid #29313d;padding-top:9px}.native-panel summary{cursor:pointer;color:#a5f3dc}.native-panel p{margin:8px 0}.native-panel .row{align-items:stretch}.native-panel .input{width:0;flex:1}.heading{margin:0 0 10px;font-size:16px}.user{color:#d0e5ff}
 
 .output-text{white-space:normal;overflow-wrap:anywhere;min-width:0;color:#e3edfa}
 .output-text p,.output-text blockquote{white-space:pre-wrap;margin:0 0 .75em}
@@ -20,19 +20,29 @@
 .output-table th,.output-table td{padding:.48rem .65rem;text-align:left;border-bottom:1px solid #2c3c50;min-width:6rem}
 .output-table th{color:#9cf2d6;background:#1b2a3b}
 .output-table tr:last-child td{border-bottom:0}
+
+.pocket-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:#182131;border:1px solid #2d3a4e;border-radius:14px;padding:4px;margin-bottom:14px}
+.pocket-tabs button{min-width:0;padding:12px 4px;border:0;border-radius:10px;background:transparent;color:#c1cfde;font:inherit;font-size:14px;cursor:pointer}
+.pocket-tabs button[aria-selected="true"]{background:#293c4d;color:#a4f1d9;font-weight:700}
+.pocket-tabs button:focus-visible{outline:2px solid #9cf2d6;outline-offset:1px}
+.tab-panel{min-width:0}.dsh-frame{width:100%;height:70vh;height:70dvh;border:1px solid #29313d;border-radius:12px;background:#10131a}.dsh-frame[hidden]{display:none}
 </style></head><body>
 <header class="top"><div class="brand">TwinRelay</div><div id="status" class="pill">正在连接</div></header>
 <section id="gate" class="card"><div style="font-weight:650;margin-bottom:8px">连接到你的电脑</div><p class="hint">输入电脑终端显示的临时访问口令。口令只在本机服务运行期间有效。</p><div class="login"><input id="token" class="input" type="password" autocomplete="current-password" placeholder="访问口令"><button class="btn" id="loginButton">连接</button></div><div id="loginError" class="hint error"></div></section>
 <main id="work" hidden>
-<nav id="nativeWeb" class="card row" hidden aria-label="DSH Web">
-<div><strong>DSH Web</strong><div class="hint">&#25171;&#24320; DSH &#33258;&#24049;&#30340;&#32593;&#39029;&#65292;&#20351;&#29992; DSH &#30331;&#24405;&#12290;</div></div>
-<a id="nativeWebLink" class="btn" target="_blank" rel="noopener noreferrer">&#25171;&#24320;&#21407;&#29983; DSH</a>
-</nav>
-<section class="card composer">
+<div class="pocket-tabs" role="tablist" aria-label="TwinRelay">
+<button type="button" id="tab-relay" role="tab" aria-controls="panel-relay" aria-selected="true">联动</button>
+<button type="button" id="tab-dsh" role="tab" aria-controls="panel-dsh" aria-selected="false" tabindex="-1">DSH 原生</button>
+<button type="button" id="tab-codex" role="tab" aria-controls="panel-codex" aria-selected="false" tabindex="-1">Codex 原生</button>
+</div>
+<section class="tab-panel" id="panel-relay" role="tabpanel" aria-labelledby="tab-relay" tabindex="0">
+<div class="card composer">
+<label for="project" class="heading">联动项目</label>
+<select id="project" class="input" disabled></select>
+<p class="hint">DSH 和 Codex 从这个项目目录开始联动。</p>
 <label for="conversation" class="heading">联动会话</label>
 <select id="conversation" class="input"><option value="">＋ 新会话</option></select>
-<a id="codexLink" class="native" hidden>在这台电脑的 Codex 桌面端打开</a>
-</section>
+</div>
 <section class="card"><h2 class="heading">对话</h2><div id="events" class="events" aria-live="polite"></div></section>
 <form id="composer" class="card composer">
 <div id="nameRow" class="composer"><label for="chatName">&#20250;&#35805;&#21517;&#31216;&#65288;&#36873;&#22635;&#65289;</label>
@@ -43,13 +53,82 @@
 <button id="send" class="btn send" type="submit">发送</button>
 <div id="error" class="hint error" role="status"></div>
 </form>
+</section>
+<section class="tab-panel" id="panel-dsh" role="tabpanel" aria-labelledby="tab-dsh" tabindex="0" hidden>
+<div class="card">
+<h2 class="heading">DSH Web</h2>
+<p class="hint">打开 DSH 自己的网页，用 DSH 独立登录。</p>
+<div id="nativeWeb" class="native-actions" hidden>
+<a id="nativeWebLink" class="btn" target="_blank" rel="noopener noreferrer">单独打开 DSH</a>
+<button id="refreshDsh" class="btn" type="button" hidden>刷新内嵌页</button>
+</div>
+<p id="nativeFrameHelp" class="hint" hidden>首次登录可先单独打开 DSH，按提示使用终端的 DSH 登录链接，然后回这里刷新。</p>
+<iframe id="nativeDshFrame" class="dsh-frame" title="DSH 原生 Web" referrerpolicy="no-referrer"
+        sandbox="allow-same-origin allow-scripts allow-forms allow-downloads" hidden></iframe>
+<p id="nativeWebUnavailable" class="hint">这个 Pocket 尚未启用 DSH Web。在电脑启动 Pocket 时可以添加 <code>--dsh-web</code>。</p>
+</div>
+</section>
+<section class="tab-panel" id="panel-codex" role="tabpanel" aria-labelledby="tab-codex" tabindex="0" hidden>
+<div class="card">
+<h2 class="heading">Codex 原生会话</h2>
+<p id="codexEmpty" class="hint">先在联动页选择一条有 Codex 回复的会话。</p>
+<section id="codexNative" class="composer" hidden>
+
+<p class="hint">&#25163;&#26426;&#25171;&#24320; ChatGPT App &#8594; Codex / Remote &#8594; &#24050;&#32465;&#23450;&#30340;&#30005;&#33041;&#65292;&#28982;&#21518;&#25353;&#21517;&#31216;&#25214;&#21040;&#20250;&#35805;&#12290;</p>
+<div class="row"><input id="codexSearchName" class="input" readonly
+  aria-label="Codex &#20250;&#35805;&#25628;&#32034;&#21517;&#31216;"><button id="copyCodexTitle" class="btn" type="button">&#22797;&#21046;&#21517;&#31216;</button></div>
+<p id="codexCopyStatus" class="hint" aria-live="polite"></p>
+<div class="native-actions">
+<a id="codexLink" class="native">Codex &#26700;&#38754;&#31471;&#30452;&#25509;&#25171;&#24320;</a>
+<a class="native" href="https://learn.chatgpt.com/docs/mobile" target="_blank" rel="noopener noreferrer">&#23448;&#26041;&#25163;&#26426;&#36830;&#25509;&#35828;&#26126;</a>
+</div>
+</section></div>
+</section>
 </main>
 <script type="module">
 import {renderPocketMarkdown} from "/assets/pocket_reader.mjs";
 const $=id=>document.getElementById(id);
-const gate=$('gate'), work=$('work'), picker=$('conversation'), output=$('events');
+const gate=$('gate'), work=$('work'), picker=$('conversation'), projectPicker=$('project'), output=$('events');
 let connected=false, refreshRunning=false, submitting=false, turnPending=false, selected=location.hash.slice(1), available=[];
 let lastState=null, displayed=null, viewVersion=0;
+let activeProject=new URLSearchParams(location.search).get('project')||'';
+let projectsReady=false, availableProjects=[];
+const tabs=['relay','dsh','codex'];
+let activeTab='relay', managedDshUrl='';
+function showDshFrame(){
+  const frame=$('nativeDshFrame');
+  if(!managedDshUrl){
+    frame.hidden=true;
+    frame.removeAttribute('src');
+    return;
+  }
+  frame.hidden=false;
+  if(activeTab==='dsh'&&frame.getAttribute('src')!==managedDshUrl)frame.src=managedDshUrl;
+}
+function openTab(name,focus=false){
+  activeTab=name;
+  for(const tab of tabs){
+    const current=tab===name, button=$('tab-'+tab);
+    button.setAttribute('aria-selected',String(current));
+    button.tabIndex=current?0:-1;
+    $('panel-'+tab).hidden=!current;
+    if(current&&focus)button.focus();
+  }
+  showDshFrame();
+}
+for(const [index,tab] of tabs.entries()){
+  const button=$('tab-'+tab);
+  button.addEventListener('click',()=>openTab(tab));
+  button.addEventListener('keydown',event=>{
+    const moves={ArrowLeft:(index+tabs.length-1)%tabs.length,ArrowRight:(index+1)%tabs.length,Home:0,End:tabs.length-1};
+    if(!(event.key in moves))return;
+    event.preventDefault();
+    openTab(tabs[moves[event.key]],true);
+  });
+}
+function projectQuery(project=activeProject){
+  return project?'?project='+encodeURIComponent(project):'';
+}
 async function api(path,body){
   const response=await fetch(path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},
     body:body?JSON.stringify(body):undefined,credentials:'same-origin'});
@@ -60,18 +139,30 @@ async function api(path,body){
 function showLogin(message=''){
   connected=false;gate.hidden=false;work.hidden=true;$('status').textContent='等待连接';
   $('loginError').textContent=message;
+  managedDshUrl='';showDshFrame();
 }
 function showWorkspace(){
-  connected=true;gate.hidden=true;work.hidden=false;$('loginError').textContent='';
+  connected=true;projectsReady=false;gate.hidden=true;work.hidden=false;$('loginError').textContent='';
   refresh();
 }
 async function login(){
-  try{await api('/api/login',{token:$('token').value});$('token').value='';showWorkspace()}
+  try{await api('/api/login',{token:$('token').value});$('token').value='';location.reload()}
   catch(error){$('loginError').textContent=error.message}
 }
 function setSelected(id){
+  if(id!==selected){
+    $('codexNative').hidden=true;
+    $('codexEmpty').hidden=false;
+    $('codexLink').removeAttribute('href');
+    $('codexSearchName').value='';
+    $('copyCodexTitle').disabled=true;
+  }
   selected=id;
-  history.replaceState(null,'',location.pathname+location.search+(id?'#'+id:''));
+  const url=new URL(location.href);
+  if(activeProject)url.searchParams.set('project',activeProject);
+  else url.searchParams.delete('project');
+  url.hash=id;
+  history.replaceState(null,'',url);
   picker.value=id;
   $('nameRow').hidden=!!id;
   displayed=null;
@@ -84,14 +175,21 @@ function appendMessage(label,text,kind=''){
 }
 async function renderConversation(){
   const id=selected, generation=viewVersion;
-  const item=id?await api('/api/conversations/'+encodeURIComponent(id)):null;
+  const item=id?await api('/api/conversations/'+encodeURIComponent(id)+projectQuery()):null;
   if(generation!==viewVersion)return;
   const fresh=JSON.stringify(item);
   if(displayed===fresh)return;
   displayed=fresh;output.replaceChildren();
-  $('codexLink').hidden=!item?.codexLink;
-  if(item?.codexLink)$('codexLink').href=item.codexLink;
-  else $('codexLink').removeAttribute('href');
+  const native=$('codexNative'), desktop=$('codexLink');
+  const linked=typeof item?.codexLink==='string'&&/^codex:\/\/threads\/[0-9a-f-]{36}$/i.test(item.codexLink);
+  native.hidden=!linked;
+  $('codexEmpty').hidden=linked;
+  if(linked)desktop.href=item.codexLink;
+  else desktop.removeAttribute('href');
+  const actualName=item?.codexSearchName;
+  $('codexSearchName').value=actualName||'';
+  $('copyCodexTitle').disabled=!actualName;
+  $('codexCopyStatus').textContent=linked&&!actualName?'未读到原生标题，可在已配对电脑的 TwinRelay 分组查看最近任务。':'';
   if(!item?.turns.length)output.textContent='发送一条消息开始对话。';
   else for(const turn of item.turns){
     appendMessage('你',turn.task,'user');appendMessage(turn.target==='codex'?'Codex':'DSH',turn.answer);
@@ -110,11 +208,32 @@ async function refresh(){
   if(!connected||refreshRunning)return;
   refreshRunning=true;
   try{
-    const state=await api('/api/state');
+    const generation=viewVersion;
+    let state=await api('/api/state'+(projectsReady?projectQuery():''));
+    if(generation!==viewVersion)return;
+    if(!projectsReady){
+      availableProjects=state.projects||[];
+      projectPicker.replaceChildren(...availableProjects.map(project=>new Option(project.name,project.id)));
+      if(!availableProjects.some(project=>project.id===activeProject)){
+        const invalid=!!activeProject;
+        activeProject=state.selectedProject;
+        if(invalid)setSelected('');
+      }
+      projectPicker.value=activeProject;
+      projectsReady=true;
+      if(activeProject!==state.selectedProject)state=await api('/api/state'+projectQuery());
+    }
+    const expectedProject=activeProject;
     const nativeLink=$('nativeWebLink');
     const nativeAvailable=typeof state.dshWebUrl==='string'&&/^https?:\/\//.test(state.dshWebUrl);
     $('nativeWeb').hidden=!nativeAvailable;
+    $('nativeWebUnavailable').hidden=nativeAvailable;
     if(nativeAvailable)nativeLink.href=state.dshWebUrl;else nativeLink.removeAttribute('href');
+    const nativeAddress=nativeAvailable?new URL(state.dshWebUrl):null;
+    managedDshUrl=state.dshManaged&&nativeAddress?.hostname===location.hostname
+      &&nativeAddress.protocol===location.protocol&&nativeAddress.origin!==location.origin?nativeAddress.href:'';
+    $('refreshDsh').hidden=$('nativeFrameHelp').hidden=!managedDshUrl;
+    showDshFrame();
     const wasRunning=lastState?.running;
     lastState=state;
     if(!submitting&&turnPending&&state.done&&!state.running){
@@ -122,26 +241,59 @@ async function refresh(){
       if(state.thread_id)setSelected(state.thread_id);
       $('error').textContent=state.error||'';
     }
-    if(!available.length||wasRunning!==state.running||!state.running)
-      renderCatalog((await api('/api/conversations')).conversations);
+    if(!available.length||wasRunning!==state.running||!state.running){
+      const inventory=await api('/api/conversations'+projectQuery(expectedProject));
+      if(expectedProject!==activeProject)return;
+      renderCatalog(inventory.conversations);
+    }
     if(selected&&!available.some(item=>item.id===selected)){setSelected('')}
     picker.value=selected;
     $('nameRow').hidden=!!selected;
     await renderConversation();
     $('status').textContent=state.running?'代理正在运行':'已连接';
-    $('send').disabled=picker.disabled=state.running||turnPending||submitting;
+    $('send').disabled=picker.disabled=projectPicker.disabled=state.running||turnPending||submitting;
   }catch(error){
     if(error.status===401)showLogin('连接失效，请重新输入口令。');
     else $('status').textContent='暂时无法连接';
   }finally{refreshRunning=false}
 }
+$('refreshDsh').addEventListener('click',()=>{
+  if(managedDshUrl)$('nativeDshFrame').src=managedDshUrl;
+});
+$('copyCodexTitle').addEventListener('click',async ()=>{
+  const field=$('codexSearchName'), value=field.value;
+  if(!value)return;
+  try{
+    if(!navigator.clipboard?.writeText)throw new Error('Clipboard requires a secure page');
+    await navigator.clipboard.writeText(value);
+    $('codexCopyStatus').textContent='已复制，去 ChatGPT 的 Codex 中查找。';
+  }catch{
+    field.focus();
+    field.select();
+    field.setSelectionRange(0,value.length);
+    $('codexCopyStatus').textContent='已选中名称，请长按或用系统菜单复制。';
+  }
+});
+projectPicker.addEventListener('change',()=>{
+  if(!projectsReady||turnPending||submitting||lastState?.running){
+    projectPicker.value=activeProject;return;
+  }
+  activeProject=projectPicker.value;
+  available=[];
+  lastState=null;
+  setSelected('');
+  picker.replaceChildren(new Option('＋ 新会话',''));
+  output.replaceChildren();
+  $('error').textContent='';
+  refresh();
+});
 picker.addEventListener('change',()=>{setSelected(picker.value);$('error').textContent='';refresh()});
 $('composer').addEventListener('submit',async event=>{
-  event.preventDefault();const prompt=$('prompt').value.trim();if(!prompt)return;
-  submitting=true;$('send').disabled=picker.disabled=true;$('error').textContent='';
+  event.preventDefault();const prompt=$('prompt').value.trim();if(!prompt||!projectsReady)return;
+  submitting=true;$('send').disabled=picker.disabled=projectPicker.disabled=true;$('error').textContent='';
   try{
     const label=selected?null:($('chatName').value.trim()||null);
-    await api('/api/run',{prompt,target:$('target').value,conversation_id:selected||null,label});
+    await api('/api/run',{prompt,target:$('target').value,conversation_id:selected||null,label,project:activeProject});
     $('chatName').value='';
     turnPending=true;$('prompt').value='';$('status').textContent='代理正在运行';
   }catch(error){$('error').textContent=error.message}

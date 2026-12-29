@@ -167,3 +167,12 @@ class RelayTests(unittest.TestCase):
             self.assertTrue(locale["meta"]["title"])
             self.assertTrue(locale["meta"]["description"])
         self.assertLess((bundle / "icon.svg").stat().st_size, 256 * 1024)
+
+    def test_codex_remote_search_uses_the_native_name_and_never_guesses(self):
+        thread_id = "01a2c388-6dba-7ae0-96c8-4a823f4509dc"
+        record = {"sessions": {"codex": thread_id}, "label": "old Pocket draft"}
+        with patch.object(bridge, "read_codex_thread", return_value={"name": "Current native title"}) as read:
+            self.assertEqual(bridge.codex_remote_search_name(record), "Current native title")
+            self.assertEqual(read.call_args.args[1], thread_id)
+        with patch.object(bridge, "read_codex_thread", return_value={}):
+            self.assertIsNone(bridge.codex_remote_search_name(record))

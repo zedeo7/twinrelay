@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from hashlib import sha256
 import ipaddress
 import os
 import json
@@ -13,18 +14,22 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse, urlunparse
+from urllib.parse import parse_qs, urlparse, urlunparse
 
-from dsh_mcp import APP, CLI, codex_thread_link, conversation_dir, data_root, linked_turns, relay_message
+from dsh_mcp import (
+    APP, CLI, codex_remote_search_name, codex_thread_link, conversation_dir, data_root,
+    linked_turns, relay_message,
+)
 
 ROOT = Path(__file__).resolve().parent
 
-STATE = {"running": False, "events": [], "thread_id": None, "error": None, "done": False}
+STATE = {"running": False, "events": [], "thread_id": None, "error": None, "done": False, "project": None}
 LOCK = threading.Lock()
 TOKEN = ""
 COOKIE_TOKEN = ""
 PUBLIC_ORIGIN = None
 INCLUDE_MANAGED = False
+PROJECTS = {}
 DSH_WEB_URL = None
 DSH_WEB_PROCESS = None
 
@@ -37,7 +42,42 @@ def add_event(event):
         STATE["events"] = STATE["events"][-500:]
 
 
-def visible_record(directory):
+def project_key(workspace):
+    return sha256(os.path.normcase(str(workspace)).encode("utf-8")).hexdigest()[:24]
+
+
+def configure_projects(workspace, extra_projects):
+    allowed = {}
+    for path in (workspace, *extra_projects):
+        directory = path.resolve()
+        if not directory.is_dir():
+            raise ValueError(f"Project directory does not exist: {directory}")
+        allowed[project_key(directory)] = directory
+    return allowed
+
+
+def project_directory(key=None):
+    allowed = PROJECTS or {project_key(PROJECT_DIR): PROJECT_DIR}
+    if key is None:
+        key = next(iter(allowed))
+    if not isinstance(key, str) or key not in allowed:
+        raise ValueError("未配置此联动项目。")
+    return key, allowed[key]
+
+
+def project_options():
+    allowed = PROJECTS or {project_key(PROJECT_DIR): PROJECT_DIR}
+    seen = {}
+    options = []
+    for key, directory in allowed.items():
+        name = directory.name or directory.anchor
+        seen[name] = seen.get(name, 0) + 1
+        label = name if seen[name] == 1 else f"{name} ({seen[name]})"
+        options.append({"id": key, "name": label})
+    return options
+
+
+def visible_record(directory, project=None):
     """Limit Pocket to its configured workspace and optional TwinRelay-created folders."""
     try:
         if directory.is_symlink():
@@ -46,20 +86,21 @@ def visible_record(directory):
         if record["conversationId"] != directory.name or not isinstance(record["turns"], list) or not isinstance(record["sessions"], dict):
             return None
         workspace = Path(record["workspace"]).resolve()
+        selected = project if project is not None else PROJECT_DIR
         managed = (
-            INCLUDE_MANAGED and not (directory / "workspace").is_symlink()
+            INCLUDE_MANAGED and selected == PROJECT_DIR and not (directory / "workspace").is_symlink()
             and workspace == directory.resolve() / "workspace"
         )
-        if workspace == PROJECT_DIR or managed:
+        if workspace == selected or managed:
             return record
     except (OSError, ValueError, KeyError, TypeError):
         pass
     return None
 
 
-def record_for(identity):
+def record_for(identity, project=None):
     try:
-        return visible_record(conversation_dir(identity))
+        return visible_record(conversation_dir(identity), project)
     except (TypeError, ValueError, AttributeError):
         return None
 
@@ -75,13 +116,13 @@ def public_record(record):
     }
 
 
-def catalog():
+def catalog(project=None):
     records = []
     try:
         for directory in data_root().iterdir():
             if directory.is_symlink():
                 continue
-            if record := visible_record(directory):
+            if record := visible_record(directory, project):
                 records.append(public_record(record))
     except FileNotFoundError:
         pass
@@ -129,7 +170,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'")
+        policy = "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+        # Only an authenticated Pocket document can frame the native frontend
+        # started by this launcher. Configured external links stay top-level.
+        frame = "'none'"
+        if (content_type.startswith("text/html") and self.authed()
+                and DSH_WEB_URL and DSH_WEB_PROCESS is not None and DSH_WEB_PROCESS.poll() is None):
+            address = urlparse(DSH_WEB_URL)
+            frame = f"{address.scheme}://{address.netloc}"
+        self.send_header("Content-Security-Policy", f"{policy}; frame-src {frame}")
         for key, value in (extra_headers or {}).items():
             self.send_header(key, value)
         self.end_headers()
@@ -141,7 +190,8 @@ class Handler(BaseHTTPRequestHandler):
                    for part in cookie.split(";"))
 
     def do_GET(self):
-        path = urlparse(self.path).path
+        request = urlparse(self.path)
+        path = request.path
         if path == "/":
             self.reply(200, (ROOT / "pocket.html").read_bytes(), "text/html; charset=utf-8")
         elif path == "/assets/pocket_reader.mjs":
@@ -150,18 +200,32 @@ class Handler(BaseHTTPRequestHandler):
             if not self.authed():
                 self.reply(401, {"error": "请先输入电脑终端显示的访问口令。"})
                 return
+            try:
+                key, project = project_directory(parse_qs(request.query, keep_blank_values=True).get("project", [None])[0])
+            except ValueError as error:
+                self.reply(400, {"error": str(error)})
+                return
             if path == "/api/state":
                 with LOCK:
                     snapshot = dict(STATE)
+                if snapshot["project"] != key:
+                    snapshot.update(events=[], thread_id=None, error=None, done=False)
+                snapshot["selectedProject"] = key
+                snapshot["projects"] = project_options()
                 if DSH_WEB_URL and (DSH_WEB_PROCESS is None or DSH_WEB_PROCESS.poll() is None):
                     snapshot["dshWebUrl"] = DSH_WEB_URL
+                    snapshot["dshManaged"] = DSH_WEB_PROCESS is not None
                 self.reply(200, snapshot)
             elif path == "/api/conversations":
-                self.reply(200, {"conversations": catalog()})
+                self.reply(200, {"conversations": catalog(project)})
             elif path.startswith("/api/conversations/"):
-                record = record_for(path.rsplit("/", 1)[-1])
+                record = record_for(path.rsplit("/", 1)[-1], project)
                 if record:
-                    self.reply(200, {**public_record(record), "turns": linked_turns(record)})
+                    turns = linked_turns(record)
+                    self.reply(200, {
+                        **public_record(record), "turns": turns,
+                        "codexSearchName": codex_remote_search_name(record),
+                    })
                 else:
                     self.reply(404, {"error": "会话不存在或超出此入口的工作区范围。"})
             else:
@@ -213,9 +277,14 @@ class Handler(BaseHTTPRequestHandler):
         ) or (label is not None and (not isinstance(label, str) or len(label) > 80)):
             self.reply(400, {"error": "请求参数不正确。"})
             return
-        workspace = PROJECT_DIR
+        try:
+            key, project = project_directory(data.get("project"))
+        except ValueError as error:
+            self.reply(400, {"error": str(error)})
+            return
+        workspace = project
         if conversation_id is not None:
-            record = record_for(conversation_id)
+            record = record_for(conversation_id, project)
             if record is None:
                 self.reply(404, {"error": "会话不存在或超出此入口的工作区范围。"})
                 return
@@ -224,7 +293,7 @@ class Handler(BaseHTTPRequestHandler):
         with LOCK:
             busy = STATE["running"]
             if not busy:
-                STATE.update(running=True, events=[], thread_id=conversation_id, error=None, done=False)
+                STATE.update(running=True, events=[], thread_id=conversation_id, error=None, done=False, project=key)
         if busy:
             self.reply(409, {"error": "当前任务仍在运行。"})
             return
@@ -353,13 +422,15 @@ def start_native_web(workspace, host):
 
 
 def main():
-    global TOKEN, COOKIE_TOKEN, PUBLIC_ORIGIN, PROJECT_DIR, INCLUDE_MANAGED, DSH_WEB_URL, DSH_WEB_PROCESS
+    global TOKEN, COOKIE_TOKEN, PUBLIC_ORIGIN, PROJECT_DIR, PROJECTS, INCLUDE_MANAGED, DSH_WEB_URL, DSH_WEB_PROCESS
     parser = argparse.ArgumentParser(description="手机浏览器用的 Codex 本机网页桥接器")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--quick-tunnel", action="store_true", help="Start a temporary Cloudflare HTTPS tunnel")
     modes.add_argument("--lan", action="store_true", help="允许同一局域网设备访问；仅在可信网络使用")
     modes.add_argument("--public-url", help="Cloudflare Access protected HTTPS origin")
-    parser.add_argument("--workspace", type=Path, required=True, help="TwinRelay workspace directory")
+    parser.add_argument("--workspace", type=Path, required=True, help="Default TwinRelay project directory")
+    parser.add_argument("--project", type=Path, action="append", default=[],
+                        help="Additional directory allowed in the Pocket project picker; repeat as needed")
     parser.add_argument("--cloudflared", help="Path to cloudflared.exe")
     parser.add_argument("--include-managed", action="store_true",
                         help="Also show conversation workspaces created by TwinRelay")
@@ -392,9 +463,11 @@ def main():
             DSH_WEB_URL = native_web_url(args.dsh_web_url, public_pocket=bool(args.quick_tunnel or args.public_url))
         except ValueError as error:
             parser.error(str(error))
-    PROJECT_DIR = args.workspace.resolve()
-    if not PROJECT_DIR.is_dir():
-        parser.error(f"Project directory does not exist: {PROJECT_DIR}")
+    try:
+        PROJECTS = configure_projects(args.workspace, args.project)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    PROJECT_DIR = next(iter(PROJECTS.values()))
     INCLUDE_MANAGED = args.include_managed
     TOKEN = secrets.token_urlsafe(24)
     COOKIE_TOKEN = secrets.token_urlsafe(32)

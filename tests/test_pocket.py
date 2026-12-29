@@ -90,3 +90,32 @@ class PocketCatalogTests(unittest.TestCase):
                 pocket.native_web_url(value)
         with self.assertRaises(ValueError):
             pocket.native_web_url("http://192.168.1.9:3080/", public_pocket=True)
+
+    def test_project_picker_deduplicates_resolved_folders_and_does_not_publish_paths(self):
+        second = self.root / "secondary"
+        second.mkdir()
+        allowed = pocket.configure_projects(self.workspace, [self.workspace / ".", second])
+        with patch.object(pocket, "PROJECTS", allowed):
+            first_key, first_path = pocket.project_directory()
+            second_key, second_path = pocket.project_directory(pocket.project_key(second))
+            self.assertEqual((first_path, second_path), (self.workspace, second))
+            self.assertNotEqual(first_key, second_key)
+            self.assertEqual(pocket.project_options(), [
+                {"id": first_key, "name": "selected"}, {"id": second_key, "name": "secondary"},
+            ])
+            for invalid in (str(second), "..", [], ""):
+                with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                    pocket.project_directory(invalid)
+
+    def test_switching_project_scopes_existing_conversations_and_managed_folders(self):
+        second = self.root / "secondary"
+        second.mkdir()
+        first_id = self.make_conversation(self.workspace)
+        second_id = self.make_conversation(second)
+        managed_id = self.make_conversation()
+        with patch.object(pocket, "INCLUDE_MANAGED", True):
+            self.assertEqual({row["id"] for row in pocket.catalog(self.workspace)}, {first_id, managed_id})
+            self.assertEqual([row["id"] for row in pocket.catalog(second)], [second_id])
+            self.assertIsNone(pocket.record_for(first_id, second))
+            self.assertIsNone(pocket.record_for(managed_id, second))
+            self.assertEqual(pocket.record_for(second_id, second)["workspace"], str(second))

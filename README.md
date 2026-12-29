@@ -160,6 +160,17 @@ On the same PC, keep `--dsh-web` and omit the LAN flags. On Wi-Fi, use your PC's
 For an existing DSH Web deployment, point `--dsh-web-url` to its clean root URL. Public Pocket accepts a separately protected HTTPS endpoint only; it does not proxy native DSH Web through the Pocket tunnel. The native DSH host has its own workspace and permissions. Use the LAN path for the first test.
 
 
+### Codex 原生会话接力 · Continue in native Codex
+
+选择一条已经有 Codex 回复的联动会话，展开 **Codex 原生会话**。电脑可以使用桌面深链接。手机若已完成官方配对，复制 Pocket 显示的当前原生标题，在 ChatGPT App 的 **Codex / Remote** 中选择已配对电脑，再按标题找会话。普通 HTTP 局域网页会尝试选中标题，供手机系统菜单复制。
+
+Select a linked conversation with a Codex turn and expand **Native Codex**. On desktop, use the documented native thread link. On mobile, use the current native title in the official **Codex / Remote** view on the already paired computer. Ordinary LAN HTTP may require using your phone's system menu to copy the selected title.
+
+官方配对由 ChatGPT 管理。Pocket 只从本机 App Server 读取联动对话的标题，不读取配对信息。手机端要从 ChatGPT App 选择主机；桌面会话链接没有官方保证能从手机浏览器跳到指定会话。 [官方手机说明](https://learn.chatgpt.com/docs/mobile) · [桌面深链接](https://learn.chatgpt.com/docs/reference/commands)
+
+ChatGPT manages device pairing. Pocket reads only the linked thread title from the local Codex App Server for this handoff. The official phone flow selects the connected host in ChatGPT; the documented thread links target desktop.
+
+
 ## 手机工作阅读 · Mobile work reader
 
 Pocket 将标题、列表、表格和代码块按类型显示。长代码和表格可独立横向滚动，不会撑宽整个手机页面。新记录每轮保留最多 24,000 字符，以前被截断的旧记录不会自动加长。
@@ -169,6 +180,25 @@ Pocket renders headings, lists, tables and code blocks. Wide code and tables scr
 - **Codex 原生移动端 / Native Codex on mobile:** use [ChatGPT Remote](https://developers.openai.com/blog/mastering-codex-remote-for-engineering) from a paired phone and host for native approvals, terminal, file changes and richer task state.
 - **TwinRelay Pocket:** use this browser view when you want one linked conversation across DSH and Codex. It displays completed text, including Markdown, and does not mirror desktop layout, terminal, attachments or approval UI.
 - **DSH 原生页面 / Native DSH Web:** [dsh-pocket](https://github.com/shaobeichen/dsh-pocket) relays the DSH Web frontend itself. Codex's documented [App Server](https://developers.openai.com/blog/codex-as-a-platform) supplies thread and turn data for custom clients; Pocket uses its own browser interface.
+
+## Pocket 三页与联动项目 · Three tabs and project selection
+
+- **联动**保留传统聊天界面。选择联动项目后，新会话的 DSH 和 Codex 任务从同一个目录开始。切换项目会换一组会话；已有会话仍归原项目。
+  **Relay** keeps the chat interface. Both agents start new linked chats in the selected directory. Switching projects changes the conversation list; existing chats keep their original workspace.
+- **DSH 原生**打开 DSH 自己的 Web 界面。Pocket 在同一主机启动的 DSH Web 可内嵌；也可以单独打开完成 DSH 登录。外部配置的 DSH Web 入口以独立页面打开。
+  **Native DSH** embeds the official Web frontend launched on the same host, with an option to open it separately for DSH authentication. External native Web endpoints open separately.
+- **Codex 原生**显示当前会话的官方桌面打开链接、原生标题和手机接力入口。手机在已配对的 ChatGPT App 中继续，Pocket 不读取配对资料。
+  **Native Codex** shows the current desktop link and actual native title. Mobile continuation uses the already paired ChatGPT App.
+
+启动时用 `--workspace` 指定默认项目，用可重复的 `--project` 加入其他项目。手机端只能选这些已授权目录；添加项目后重启 Pocket。若使用 `--include-managed`，TwinRelay 自动生成的工作区仍只在默认项目下显示。
+
+Use `--workspace` for the default project and repeat `--project` to allow additional directories. Restart Pocket to change the allowlist. With `--include-managed`, managed workspaces appear only under the default project.
+
+```powershell
+python .\plugins\deepseek-harness\server\pocket.py --workspace "C:\Projects\A" --project "C:\Projects\B" --lan --dsh-web --dsh-web-host 192.168.0.105
+```
+
+PowerShell 启动器对应参数为 `-Workspace "C:\Projects\A" -Project @("C:\Projects\B")`。把示例 IP 换成启动 Pocket 的电脑的局域网地址。
 
 ## 数据与权限 · Data and permissions
 

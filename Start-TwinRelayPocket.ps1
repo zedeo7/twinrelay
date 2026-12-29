@@ -2,6 +2,7 @@
 param(
     [Parameter(Mandatory)]
     [string]$Workspace,
+    [string[]]$Project = @(),
     [ValidateSet('Local', 'LAN', 'QuickTunnel', 'NamedTunnel')]
     [string]$Mode = 'Local',
     [string]$PublicUrl,
@@ -18,6 +19,7 @@ $ErrorActionPreference = 'Stop'
 $python = (Get-Command python.exe -ErrorAction Stop).Source
 $scriptPath = Join-Path $PSScriptRoot 'plugins/deepseek-harness/server/pocket.py'
 $launchArgs = @($scriptPath, '--workspace', $Workspace, '--port', $Port)
+foreach ($directory in $Project) { $launchArgs += @('--project', $directory) }
 if ($IncludeManaged) { $launchArgs += '--include-managed' }
 if ($DshWeb) { $launchArgs += '--dsh-web' }
 if ($DshWebHost) { $launchArgs += @('--dsh-web-host', $DshWebHost) }

@@ -496,6 +496,16 @@ def codex_app_delegation(item):
     return wrapped.group(1) if wrapped else None
 
 
+def codex_remote_search_name(record):
+    """Return the current title from the local App Server, without accessing pairing data."""
+    session_id = record["sessions"].get("codex")
+    if not codex_thread_link(session_id):
+        return None
+    thread = read_codex_thread(codex_executable(), session_id, int(monotonic() / 4))
+    name = thread.get("name")
+    return name.strip() if isinstance(name, str) and name.strip() else None
+
+
 def codex_native_turns(state):
     session_id = state["sessions"].get("codex")
     if not session_id:
