@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "deepseek-harness",
-  "version": "1.5.0",
+  "version": "1.6.0-preview.3",
   "description": "Two-way, read-only task delegation between Codex and DeepSeek Harness.",
   "extensions": {
     "com.openai": {

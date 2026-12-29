@@ -256,8 +256,8 @@ function makeTools(settings, ctx) {
     {
       ...common,
       name: 'twinrelay_relay_message',
-      description: 'Start or continue a persistent, read-only TwinRelay conversation with Codex or a separate '
-        + 'DeepSeek Harness run. Omit conversation_id to create one and reuse the returned ID in either app. '
+      description: 'Start or continue a persistent, read-only TwinRelay conversation with Codex or '
+        + 'DeepSeek Harness. Omit conversation_id to create one and reuse the returned ID in either app. '
         + 'Only linked conversation excerpts are shared. This calls a model.',
       parameters: {
         type: 'object',

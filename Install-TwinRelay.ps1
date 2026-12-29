@@ -80,6 +80,13 @@ if (-not $PrintReverseConfig) {
         $details = ($dshResult.Error + "`n" + $dshResult.Output).Trim()
         throw "Could not install the DSH bundle. In DSH, use Plugins > Add plugin and choose '$dshBundle'.`n$details"
     }
+
+    $dshProfile = Join-Path $env:USERPROFILE '.dsh/profiles/desktop/cordis.patch.yml'
+    if (Test-Path -LiteralPath $dshProfile -PathType Leaf) {
+        & (Join-Path $PSScriptRoot 'Install-TwinRelayDshDesktop.ps1') -SkipReverseMcp
+    } else {
+        Write-Host 'Open DSH once, then run Install-TwinRelayDshDesktop.ps1 -SkipReverseMcp to enable its native sidebar.'
+    }
     Write-Host 'TwinRelay installed. Open a new Codex session and a new DeepSeek Harness session (restart DSH if its tools do not appear).'
 }
 

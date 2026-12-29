@@ -16,6 +16,8 @@ This bundle adds native DSH tools for TwinRelay. It complements the existing Cod
 
 Tools appear in new sessions after the bundle is active. Tasks are read-only, use a 100-second timeout each, and cannot delegate through TwinRelay again. A supplied workspace is a starting directory, not a read boundary.
 
+When `Install-TwinRelayDshDesktop.ps1` has enabled the native connector, `twinrelay_relay_message` targeting DSH uses the running DSH Desktop Host and its native conversation. Without it, linked DSH turns use the headless CLI. The connector also lets Pocket mirror completed text turns from linked desktop chats.
+
 Short-lived bridge files go into the current session workspace so Codex can write them inside DSH's sandbox; they are removed after each task. A forcefully terminated task can leave a `dsh-codex-*` or `codex-dsh-*` directory in the workspace, which is safe to delete.
 
 ## Requirements and configuration

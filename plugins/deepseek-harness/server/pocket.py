@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import queue
 import re
 import secrets
 import shutil
@@ -13,15 +12,18 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
+from uuid import UUID
 
-from dsh_mcp import relay_message
+from dsh_mcp import conversation_dir, data_root, linked_turns, relay_message
 
 ROOT = Path(__file__).resolve().parent
 
 STATE = {"running": False, "events": [], "thread_id": None, "error": None, "done": False}
 LOCK = threading.Lock()
 TOKEN = ""
+COOKIE_TOKEN = ""
 PUBLIC_ORIGIN = None
+INCLUDE_MANAGED = False
 
 
 
@@ -32,23 +34,80 @@ def add_event(event):
         STATE["events"] = STATE["events"][-500:]
 
 
-def run_relay(prompt, conversation_id, target):
+def visible_record(directory):
+    """Limit Pocket to its configured workspace and optional TwinRelay-created folders."""
+    try:
+        if directory.is_symlink():
+            return None
+        record = json.loads((directory / "conversation.json").read_text(encoding="utf-8"))
+        if record["conversationId"] != directory.name or not isinstance(record["turns"], list) or not isinstance(record["sessions"], dict):
+            return None
+        workspace = Path(record["workspace"]).resolve()
+        managed = (
+            INCLUDE_MANAGED and not (directory / "workspace").is_symlink()
+            and workspace == directory.resolve() / "workspace"
+        )
+        if workspace == PROJECT_DIR or managed:
+            return record
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def record_for(identity):
+    try:
+        return visible_record(conversation_dir(identity))
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
+def public_record(record):
+    turns = record["turns"]
+    label = record.get("label") or (turns[0]["task"][:72] if turns else record["conversationId"][:8])
+    codex_link = None
+    if codex_id := record["sessions"].get("codex"):
+        try:
+            codex_link = f"codex://threads/{UUID(codex_id)}"
+        except (AttributeError, TypeError, ValueError):
+            pass
+    return {
+        "id": record["conversationId"], "title": label, "turnCount": record["turnCount"],
+        "updatedAt": turns[-1]["at"] if turns else "", "codexLink": codex_link,
+        "agents": list(record["sessions"]),
+    }
+
+
+def catalog():
+    records = []
+    try:
+        for directory in data_root().iterdir():
+            if directory.is_symlink():
+                continue
+            if record := visible_record(directory):
+                records.append(public_record(record))
+    except FileNotFoundError:
+        pass
+    return sorted(records, key=lambda item: item["updatedAt"], reverse=True)[:100]
+
+
+def run_relay(prompt, conversation_id, target, workspace, label):
     try:
         answer = relay_message(
             task=prompt,
-            workspace=str(PROJECT_DIR),
+            workspace=str(workspace),
+            label=label,
             conversation_id=conversation_id,
             target=target,
         )
         details = answer.get("structuredContent") or {}
+        with LOCK:
+            STATE["thread_id"] = details.get("conversationId") or conversation_id
         if answer["isError"]:
             message = details.get("text") or answer["content"][0]["text"]
             with LOCK:
                 STATE["error"] = str(message)[:12000]
         else:
             add_event({"type": target, "text": details["text"]})
-            with LOCK:
-                STATE["thread_id"] = details["conversationId"]
     except Exception:
         with LOCK:
             STATE["error"] = "联动任务失败，请检查电脑上的 TwinRelay 配置。"
@@ -58,7 +117,7 @@ def run_relay(prompt, conversation_id, target):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "TwinRelayPocket/1.5"
+    server_version = "TwinRelayPocket/1.6"
     timeout = 10
 
     def log_message(self, fmt, *args):
@@ -71,6 +130,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'")
         for key, value in (extra_headers or {}).items():
             self.send_header(key, value)
@@ -79,18 +139,31 @@ class Handler(BaseHTTPRequestHandler):
 
     def authed(self):
         cookie = self.headers.get("Cookie", "")
-        return any(part.strip() == "bridge=" + TOKEN for part in cookie.split(";"))
+        return any(secrets.compare_digest(part.strip().encode(), f"bridge={COOKIE_TOKEN}".encode())
+                   for part in cookie.split(";"))
 
     def do_GET(self):
         path = urlparse(self.path).path
         if path == "/":
             self.reply(200, (ROOT / "pocket.html").read_bytes(), "text/html; charset=utf-8")
-        elif path == "/api/state":
+        elif path.startswith("/api/"):
             if not self.authed():
                 self.reply(401, {"error": "请先输入电脑终端显示的访问口令。"})
                 return
-            with LOCK:
-                self.reply(200, dict(STATE))
+            if path == "/api/state":
+                with LOCK:
+                    snapshot = dict(STATE)
+                self.reply(200, snapshot)
+            elif path == "/api/conversations":
+                self.reply(200, {"conversations": catalog()})
+            elif path.startswith("/api/conversations/"):
+                record = record_for(path.rsplit("/", 1)[-1])
+                if record:
+                    self.reply(200, {**public_record(record), "turns": linked_turns(record)})
+                else:
+                    self.reply(404, {"error": "会话不存在或超出此入口的工作区范围。"})
+            else:
+                self.reply(404, {"error": "not found"})
         else:
             self.reply(404, {"error": "not found"})
 
@@ -118,7 +191,7 @@ class Handler(BaseHTTPRequestHandler):
             if not secrets.compare_digest(str(data.get("token", "")).encode(), TOKEN.encode()):
                 self.reply(401, {"error": "口令不正确。"})
                 return
-            self.reply(200, {"ok": True}, extra_headers={"Set-Cookie": f"bridge={TOKEN}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400" + ("; Secure" if PUBLIC_ORIGIN else "")})
+            self.reply(200, {"ok": True}, extra_headers={"Set-Cookie": f"bridge={COOKIE_TOKEN}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400" + ("; Secure" if PUBLIC_ORIGIN else "")})
             return
         if not self.authed():
             self.reply(401, {"error": "尚未登录。"})
@@ -126,25 +199,35 @@ class Handler(BaseHTTPRequestHandler):
         if path != "/api/run":
             self.reply(404, {"error": "not found"})
             return
-        prompt = str(data.get("prompt", "")).strip()
-        if not prompt or len(prompt) > 12000:
+        prompt = data.get("prompt")
+        if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 12000:
             self.reply(400, {"error": "请输入任务（最多 12000 个字符）。"})
             return
         target = data.get("target")
         conversation_id = data.get("conversation_id")
+        label = data.get("label")
         if target not in ("codex", "deepseek-harness") or (
             conversation_id is not None and not isinstance(conversation_id, str)
-        ):
-            self.reply(400, {"error": "请选择有效的代理和联动 ID。"})
+        ) or (label is not None and (not isinstance(label, str) or len(label) > 80)):
+            self.reply(400, {"error": "请求参数不正确。"})
             return
-        with LOCK:
-            if STATE["running"]:
-                self.reply(409, {"error": "当前任务仍在运行。"})
+        workspace = PROJECT_DIR
+        if conversation_id is not None:
+            record = record_for(conversation_id)
+            if record is None:
+                self.reply(404, {"error": "会话不存在或超出此入口的工作区范围。"})
                 return
-            if not conversation_id and data.get("continue", True):
-                conversation_id = STATE["thread_id"]
-            STATE.update(running=True, events=[], error=None, done=False)
-        threading.Thread(target=run_relay, args=(prompt, conversation_id, target), daemon=True).start()
+            conversation_id = record["conversationId"]
+            workspace = Path(record["workspace"])
+        with LOCK:
+            busy = STATE["running"]
+            if not busy:
+                STATE.update(running=True, events=[], thread_id=conversation_id, error=None, done=False)
+        if busy:
+            self.reply(409, {"error": "当前任务仍在运行。"})
+            return
+        threading.Thread(target=run_relay, args=(prompt.strip(), conversation_id, target, workspace, label),
+                         daemon=True).start()
         self.reply(202, {"ok": True})
 
 
@@ -155,26 +238,33 @@ class Server(ThreadingHTTPServer):
 
 def start_quick_tunnel(executable, port):
     process = subprocess.Popen(
-        [executable, "tunnel", "--protocol", "http2", "--url", f"http://127.0.0.1:{port}"],
+        [executable, "tunnel", "--url", f"http://127.0.0.1:{port}"],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
         encoding="utf-8", errors="replace",
     )
-    urls = queue.Queue(maxsize=1)
+    ready = threading.Event()
+    startup = {"url": None, "registered": False, "error": None}
 
-    def collect_url():
+    def collect_startup():
         for line in process.stdout:
-            match = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", line)
-            if match and urls.empty():
-                urls.put_nowait(match.group())
+            if match := re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", line):
+                startup["url"] = match.group()
+            if "Registered tunnel connection" in line:
+                startup["registered"] = True
+            if "Unable to establish connection with Cloudflare edge" in line or "dial tcp" in line:
+                startup["error"] = "Cloudflare edge connection failed"
+            if startup["url"] and startup["registered"]:
+                ready.set()
 
-    threading.Thread(target=collect_url, daemon=True).start()
+    threading.Thread(target=collect_startup, daemon=True).start()
     deadline = time.monotonic() + 45
     try:
         while process.poll() is None and time.monotonic() < deadline:
-            try:
-                return process, urls.get(timeout=0.5)
-            except queue.Empty:
-                continue
+            if ready.wait(timeout=0.25):
+                return process, startup["url"]
+        if startup["url"]:
+            raise RuntimeError("Cloudflare issued a hostname but the tunnel did not connect. "
+                               + (startup["error"] or "Check outbound Cloudflare Tunnel connectivity."))
         raise RuntimeError("cloudflared did not provide a Quick Tunnel URL.")
     except BaseException:
         stop_tunnel(process)
@@ -192,7 +282,7 @@ def stop_tunnel(process):
 
 
 def main():
-    global TOKEN, PUBLIC_ORIGIN, PROJECT_DIR
+    global TOKEN, COOKIE_TOKEN, PUBLIC_ORIGIN, PROJECT_DIR, INCLUDE_MANAGED
     parser = argparse.ArgumentParser(description="手机浏览器用的 Codex 本机网页桥接器")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--quick-tunnel", action="store_true", help="Start a temporary Cloudflare HTTPS tunnel")
@@ -200,6 +290,8 @@ def main():
     modes.add_argument("--public-url", help="Cloudflare Access protected HTTPS origin")
     parser.add_argument("--workspace", type=Path, required=True, help="TwinRelay workspace directory")
     parser.add_argument("--cloudflared", help="Path to cloudflared.exe")
+    parser.add_argument("--include-managed", action="store_true",
+                        help="Also show conversation workspaces created by TwinRelay")
     parser.add_argument("--port", default=8765, type=int)
     args = parser.parse_args()
     if args.public_url:
@@ -210,7 +302,9 @@ def main():
     PROJECT_DIR = args.workspace.resolve()
     if not PROJECT_DIR.is_dir():
         parser.error(f"Project directory does not exist: {PROJECT_DIR}")
+    INCLUDE_MANAGED = args.include_managed
     TOKEN = secrets.token_urlsafe(24)
+    COOKIE_TOKEN = secrets.token_urlsafe(32)
     host = "0.0.0.0" if args.lan else "127.0.0.1"
     server = Server((host, args.port), Handler)
     port = server.server_port
@@ -226,7 +320,7 @@ def main():
     print("Codex 手机网页桥接器已启动")
     print("项目目录：" + str(PROJECT_DIR))
     print("访问口令：" + TOKEN)
-    print("访问地址：" + (PUBLIC_ORIGIN or f"http://127.0.0.1:{port}"))
+    print("访问地址：" + (PUBLIC_ORIGIN or f"http://127.0.0.1:{port}"), flush=True)
     if args.lan:
         try:
             ip = socket.gethostbyname(socket.gethostname())

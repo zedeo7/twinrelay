@@ -2,9 +2,13 @@
 
 # 双栖信使 · TwinRelay
 
-在 Windows 上连接 Codex 和 DeepSeek Harness（DSH）。Codex 通过插件把只读任务交给 DSH；DSH 通过原生 TwinRelay 插件把任务交给 Codex。支持并行派单、双端对照、多轮联动会话和手机网页 Pocket。
+> **原生侧栏预览 / Native sidebar preview. 公网 HTTPS 尚未验证通过 / Public HTTPS validation is pending.**
+> 桌面侧栏和本机手机尺寸浏览器已经通过验证。用真实手机测试请看 [手机手把手教程](./PHONE-TEST.md)。
+> Native sidebars and local mobile-width testing passed. Follow the [phone test guide](./PHONE-TEST.md) to verify public access on a real phone.
 
-Connect Codex and DeepSeek Harness (DSH) on Windows. The Codex plugin delegates read-only tasks to DSH; the native DSH bundle delegates tasks to Codex. TwinRelay also supports parallel runs, independent comparisons, linked conversations, and the TwinRelay Pocket mobile web console.
+在 Windows 上连接 Codex 和 DeepSeek Harness（DSH）。Codex 通过插件把只读任务交给 DSH；DSH 通过原生 TwinRelay 插件把任务交给 Codex。支持并行派单、双端对照、多轮联动会话、原生侧栏同步和手机网页 Pocket。
+
+Connect Codex and DeepSeek Harness (DSH) on Windows. The Codex plugin delegates read-only tasks to DSH; the native DSH bundle delegates tasks to Codex. TwinRelay also supports parallel runs, independent comparisons, linked conversations, native sidebar sync, and the TwinRelay Pocket mobile web console.
 
 ## 安装 · Install
 
@@ -12,13 +16,13 @@ Connect Codex and DeepSeek Harness (DSH) on Windows. The Codex plugin delegates 
 
 Requires Windows x64, Python 3.9+, DSH 0.4.0-rc.2 or a compatible later 0.4 release, and a signed-in Codex CLI. Verify that both apps can answer a normal prompt first.
 
-1. **下载 / Download.** 从 [GitHub Releases](https://github.com/zedeo7/twinrelay/releases) 下载 Windows ZIP，解压到长期保留的目录。 Download the Windows ZIP and extract it to a permanent directory.
-2. **退出 DSH 并一次安装两端 / Quit DSH and install both sides.** 先完全退出 DeepSeek Harness，再在解压目录运行 `./Install-TwinRelay.ps1`。脚本会安装 Codex 插件、写入本机 Python 和 Codex 路径，并把原生 DSH 插件装入 `desktop` profile。Quit DeepSeek Harness completely, then run the installer. It installs the Codex plugin, records the local Python and Codex paths, and adds the native DSH bundle to the `desktop` profile.
+1. **下载 / Download.** 从 GitHub 下载 ZIP（或 [Releases](https://github.com/zedeo7/twinrelay/releases)），解压到长期保留的目录。 Download the ZIP from GitHub (or Releases) and extract it to a permanent directory.
+2. **退出 DSH 并一次安装两端 / Quit DSH and install both sides.** 先完全退出 DeepSeek Harness，再在解压目录运行 `./Install-TwinRelay.ps1`。脚本会安装 Codex 插件、写入本机 Python 和 Codex 路径、装入原生 DSH bundle，并接入 DSH 原生侧栏连接器；不会再写入旧版反向 MCP。Quit DeepSeek Harness completely, then run the installer. It installs the Codex plugin, records the local Python and Codex paths, adds the native DSH bundle, and enables the native sidebar connector without adding the legacy reverse MCP row.
 3. **启动并新开会话 / Start and open new sessions.** 重新启动 DSH，并新开一个 Codex 会话和一个 DSH 会话。DSH 工具没出现时重启一次 DSH。 Start DSH again, then open a new Codex session and a new DSH session; restart DSH once if its tools do not appear.
 
-DSH 安装在非默认目录时，在 DSH 的 **Plugins**（插件）页面点击 **Add plugin**（添加插件），选择解压目录下的 `plugins/dsh-twinrelay`。若要让 DSH 保持运行，也可直接用这个方式安装，无需运行安装器。
+DSH 安装在非默认目录时，在 DSH 的 **Plugins**（插件）页面点击 **Add plugin**（添加插件），选择解压目录下的 `plugins/dsh-twinrelay`，再运行 `./Install-TwinRelayDshDesktop.ps1 -SkipReverseMcp` 接入原生侧栏。若要让 DSH 保持运行，也可以这样安装，无需运行主安装器。
 
-If DSH is installed in a non-default directory, use **Plugins** > **Add plugin** in DSH and select `plugins/dsh-twinrelay` from the extracted directory. You can also use this route while DSH is open instead of running the installer.
+If DSH is installed in a non-default directory, use **Plugins** > **Add plugin** for `plugins/dsh-twinrelay`, then run `./Install-TwinRelayDshDesktop.ps1 -SkipReverseMcp` to enable native sidebar sync. You can also use this route while DSH is open instead of running the main installer.
 
 若 PowerShell 阻止执行本地脚本，可在解压目录改用 `powershell -NoProfile -ExecutionPolicy Bypass -File ./Install-TwinRelay.ps1`。如果 DSH 固定在非默认目录，可追加 `-DshHome "D:\你的\DeepSeek Harness"`。
 
@@ -33,15 +37,15 @@ codex plugin marketplace add .
 codex plugin add deepseek-harness@local-dsh
 ```
 
-DSH 端使用上面的 **Plugins** > **Add plugin** 选择 `plugins/dsh-twinrelay`，或在普通 `dsh` CLI 的 profile 中执行 `dsh plugin --profile <profile> add <解压目录>/plugins/dsh-twinrelay`。添加后确认 **TwinRelay bridge** 已启用。桌面版 `desktop` profile 由应用管理，请优先使用 Plugins 页面或安装脚本。
+DSH 端使用上面的 **Plugins** > **Add plugin** 选择 `plugins/dsh-twinrelay`，或在普通 `dsh` CLI 的 profile 中执行 `dsh plugin --profile <profile> add <解压目录>/plugins/dsh-twinrelay`。添加后确认 **TwinRelay bridge** 已启用。桌面版 `desktop` profile 由应用管理；原生侧栏再运行 `./Install-TwinRelayDshDesktop.ps1 -SkipReverseMcp`。
 
-For the DSH side, use **Plugins** > **Add plugin** for `plugins/dsh-twinrelay`, or run `dsh plugin --profile <profile> add <extracted>/plugins/dsh-twinrelay` for a non-Desktop CLI profile. Confirm that **TwinRelay bridge** is enabled. The Desktop app manages the `desktop` profile itself, so prefer its Plugins page or the installer.
+For the DSH side, use **Plugins** > **Add plugin** for `plugins/dsh-twinrelay`, or run `dsh plugin --profile <profile> add <extracted>/plugins/dsh-twinrelay` for a non-Desktop CLI profile. Confirm that **TwinRelay bridge** is enabled. The Desktop app manages the `desktop` profile itself; run `./Install-TwinRelayDshDesktop.ps1 -SkipReverseMcp` for its native sidebar connector.
 
 ### 旧版手动反向配置 / Legacy manual reverse setup
 
-`./Install-TwinRelay.ps1 -PrintReverseConfig` 仍会输出旧版 DSH MCP 配置，包括服务器名 `codex_messenger`、命令、参数和环境变量。安装原生插件后不要再保留这份手动 MCP 配置，否则 DSH 会话会同时看到两套工具。
+`./Install-TwinRelay.ps1 -PrintReverseConfig` 仍会输出旧版 DSH MCP 配置，包括服务器名 `codex_messenger`、命令、参数和环境变量。单独运行 `./Install-TwinRelayDshDesktop.ps1`（不带 `-SkipReverseMcp`）也会在缺少该服务器时写入旧版反向 MCP。安装原生插件后不要再保留旧版 `codex_messenger`，否则 DSH 会话会同时看到两套工具。
 
-`./Install-TwinRelay.ps1 -PrintReverseConfig` still prints the old DSH MCP server settings: server name `codex_messenger`, command, arguments, and environment. After installing the native plugin, remove that manual MCP server so DSH does not show two copies of the same tools.
+`./Install-TwinRelay.ps1 -PrintReverseConfig` still prints the old DSH MCP server settings: server name `codex_messenger`, command, arguments, and environment. Running `./Install-TwinRelayDshDesktop.ps1` without `-SkipReverseMcp` also adds that legacy reverse MCP row when it is missing. After installing the native plugin, remove the legacy `codex_messenger` server so DSH does not show two copies of the same tools.
 
 ## 工具 · Tools
 
@@ -85,28 +89,49 @@ For example, ask Codex to start a linked conversation and have DSH draft a test 
 
 - `conversation_info`（DSH 原生端为 `twinrelay_conversation_info`）在本机查看联动目录、两个原生会话 ID 和轮次，无需调用模型。 It shows the workspace, native session IDs and turn count without a model request.
 - 两端使用同一个目录。每轮只交接上次接收之后最多三条对端的任务和答复片段，已有的本端上下文由原生会话保留。 Both agents use the same directory. Each turn sends up to three bounded request-and-answer excerpts from the other agent since the target last participated; the target retains its own history natively.
-- 联动记录默认在 `%LOCALAPPDATA%\TwinRelay\conversations`，可用 `TWINRELAY_DATA_HOME` 自定义根目录。两边须指向同一位置。原生会话由各自的 CLI 持久化。桌面侧栏是否显示取决于客户端；当前不镜像桌面聊天。 Relay records default to `%LOCALAPPDATA%\TwinRelay\conversations`. Set the same `TWINRELAY_DATA_HOME` on both sides to override the root. Each CLI persists its native session. Sidebar visibility depends on the client; existing desktop chats are not mirrored.
+- 联动记录默认在 `%LOCALAPPDATA%\TwinRelay\conversations`，可用 `TWINRELAY_DATA_HOME` 自定义根目录。两边须指向同一位置。原生会话由各自的 CLI 持久化。启用下面的原生侧栏连接后，Pocket 会同步已联动聊天里完成的文本问答。 Relay records default to `%LOCALAPPDATA%\TwinRelay\conversations`. Set the same `TWINRELAY_DATA_HOME` on both sides to override the root. Each CLI persists its native session. With native integration enabled, Pocket mirrors completed text turns only from linked desktop chats.
 - 任务以只读权限运行。交接片段可能发给另一侧的模型服务，只为可跨服务共享的内容使用联动会话。 Tasks run read-only. Handoff excerpts may be sent to the other provider, so use a link only for material you intend to share across providers.
 
-## 手机网页 · TwinRelay Pocket
+## 原生侧栏与同步 · Native sidebars and sync
 
-在 TwinRelay 项目根目录运行以下命令，把路径改成要联动的工作目录。手机和电脑连同一个 Wi-Fi，在手机浏览器打开终端显示的地址并输入临时口令。
+安装器在检测到 DSH 桌面配置时会接入 TwinRelay Host 连接器，并已安装原生 DSH 工具，因此不会同时写入旧版 `codex_messenger` MCP。已装旧版的用户可以单独运行 `./Install-TwinRelayDshDesktop.ps1 -SkipReverseMcp` 更新侧栏连接；还未安装原生 DSH 插件时，不带参数的脚本会同时添加旧版反向 MCP。如果桌面端未热加载，退出并重新打开 DSH。新联动会话首次发给 DSH 时，会在 DSH 中登记工作区、建立并置顶原生会话。在支持本地 App Server 分组操作的 Codex 版本，首次发给 Codex 则会进入 **TwinRelay** 侧栏分组。
+
+The installer adds the TwinRelay host connector when it finds a DSH Desktop profile, and because it also installs the native DSH bundle, it does not add the legacy `codex_messenger` MCP row. Existing installations can run `./Install-TwinRelayDshDesktop.ps1 -SkipReverseMcp` to update the sidebar connector; without the native bundle, running the script without that switch also adds the legacy reverse MCP. Restart DSH if it does not hot-load the connector. The first linked DSH turn registers its workspace and pins a native chat. On Codex builds that support local App Server section operations, the first linked Codex turn is added to the **TwinRelay** sidebar section.
+
+从任一原生侧栏进入这条联动会话，发送消息并等回复完成。Pocket 的会话详情会同步两边近期已完成的文本问答，每条联动会话在本地最多保留 100 轮镜像；普通聊天、工具输出、推理和附件不会同步。手机上打开同一条会话无需输入联动 ID。早期由 DSH 命令行创建的会话保留在原来的历史中；第一次用桌面连接器派单时创建新的 DSH 原生会话，Pocket 仍保留已有交接记录。
+
+Open the linked chat from either native sidebar and send a message. Pocket imports recent completed text prompt-and-response pairs and keeps up to 100 mirrored turns locally per linked chat. Unlinked chats, tool output, reasoning, and attachments are excluded. No ID is needed to select the chat on a phone. Legacy headless DSH history is preserved; the first Desktop handoff opens a new native chat while Pocket keeps the previous relay record.
+
+DSH 桌面已打开时，Pocket 将任务发给同一个 DSH Host，因此桌面和手机使用同一原生会话。若 Codex 桌面 Host 持有线程写入锁，Pocket 仍能读取已提交的内容，但会拒绝另起 CLI 写入，避免造成两份并行历史。可以在已有 Codex 桌面会话继续，或等 Host 释放写入锁后再从 Pocket 发送。
+
+With DSH Desktop running, Pocket submits to the same DSH Host and native session. If Codex Desktop is holding a thread's writer lock, Pocket can still read completed turns, but refuses to launch a second writer. Continue in the existing Codex chat, or send from Pocket after the desktop host releases the thread.
+
+## 手机与电脑网页 · TwinRelay Pocket
+
+Pocket 从磁盘读取联动会话。登录后从列表点选会话、查看最近消息，再选择 Codex 或 DSH 继续。可收藏打开后的会话链接；链接不含口令。关闭或重启 Pocket 不会删除会话。
+
+Pocket reads linked chats from disk. Sign in, select a chat, and send the next message to Codex or DSH. Bookmark the selected chat if desired; its URL contains no passcode. Restarting Pocket does not delete conversations.
 
 ```powershell
-python plugins/deepseek-harness/server/pocket.py --workspace "C:/path/to/project" --lan
-```
-
-在网页选择 Codex 或 DSH，发送任务并查看结果。勾选“接着上次对话”可在两个代理之间切换并保留同一个联动 ID。也可以粘贴 TwinRelay 已有的联动 ID，继续同一个工作目录下的会话。任务使用 TwinRelay 原有的只读权限。
-
-临时公网访问使用 Quick Tunnel，模式参考 [dsh-pocket](https://github.com/shaobeichen/dsh-pocket)。在 Windows 上可用 `winget install --id Cloudflare.cloudflared -e` 安装连接器。重开 PowerShell 后运行：
-
-```powershell
+.\Start-TwinRelayPocket.ps1 -Workspace "C:/path/to/project" -Mode Local
 .\Start-TwinRelayPocket.ps1 -Workspace "C:/path/to/project" -Mode QuickTunnel
 ```
 
-终端会输出临时 HTTPS 地址和独立访问口令。把地址在手机浏览器打开，输入口令即可。按 Ctrl+C 同时关闭网页服务和临时隧道。每次重启会生成新的公网地址和口令。连接器未加入 PATH 时可传 `-Cloudflared C:/path/to/cloudflared.exe`。
+本机验证用 `Local`；跨网络用 `QuickTunnel`。第二种需要 Cloudflare 的 `cloudflared`（Windows 可用 `winget install --id Cloudflare.cloudflared -e`，或用 `-Cloudflared` 指定其路径）。把电脑终端显示的临时 HTTPS 地址在手机浏览器打开，再输入终端口令。停止终端会关闭临时入口。
 
-如需固定域名和邮箱登录，把 `--lan` 改为 `--public-url https://codex.example.com`，并将域名换成自己的。公网模式只监听 `127.0.0.1:8765`。在 Cloudflare Zero Trust 中为该域名配置 Access 应用和邮箱允许列表，再配置命名 Tunnel 指向 `http://127.0.0.1:8765`，启用 **Protect with Access** 并选择该应用。保持电脑、网页进程和 `cloudflared` 运行。手机先通过 Access 登录，再输入终端口令。[Cloudflare 配置步骤](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/)
+Use `Local` on the host or `QuickTunnel` for access from another network. Quick Tunnel requires Cloudflare's `cloudflared`. Open the displayed temporary HTTPS URL on the phone and enter the passcode separately. Stopping the launcher closes the temporary endpoint.
+
+默认只展示指定工作区的会话。需要访问 TwinRelay 自动创建的工作目录时加 `-IncludeManaged`，这会扩大该口令可以访问的会话范围。两端已有原生对话中，Pocket 只显示通过 TwinRelay 交接的记录。
+
+By default, only chats tied to the selected workspace are visible. `-IncludeManaged` explicitly expands access to conversations with workspaces created by TwinRelay. Pocket only displays turns relayed via TwinRelay.
+
+对已有 Codex 线程，Pocket 在有原生 ID 时提供“在 Codex 桌面端打开”。该链接依赖设备上的 Codex URL 协议处理器。Pocket 列表与 Codex、DSH 的原生侧栏是独立的，手机使用浏览器续聊。
+
+Pocket offers an “Open in Codex Desktop” link when the thread has a native Codex ID and the device has a Codex URL handler. Phones continue chats in the browser; the same linked chats can have native desktop entries.
+
+在支持侧栏工具的 Codex 桌面端，可说「把这条 TwinRelay 联动会话置顶到侧栏」。已有的 Codex 原生线程可置顶，Pocket 会同步这条联动会话已完成的文本消息。
+
+On Codex desktop hosts with sidebar tools, ask to pin the existing TwinRelay Codex thread. Pocket incorporates completed text turns from the linked native thread.
 
 ## 数据与权限 · Data and permissions
 
@@ -128,16 +153,17 @@ The native DSH tools place short-lived intermediate files in the current session
 - **找不到程序 / Executable not found.** 重新运行安装器，或修改 `plugins/dsh-twinrelay/twinrelay.local.json` 中的 `python`、`codex` 路径，然后禁用再启用 **TwinRelay bridge**（或重启 DSH）。旧版手动 MCP 配置仍使用 `TWINRELAY_DSH_HOME`、`DSH_BRIDGE_CODEX`。 Rerun the installer or edit the paths in `twinrelay.local.json`, then disable and re-enable **TwinRelay bridge** (or restart DSH). The legacy manual MCP setup still uses `TWINRELAY_DSH_HOME` and `DSH_BRIDGE_CODEX`.
 - **同时看到两套工具 / Two copies of the tools.** 删除旧的手动 `codex_messenger` MCP 服务器，保留原生 **TwinRelay bridge** 即可。 Remove the manual `codex_messenger` MCP server and keep the native bundle.
 - **诊断正常但派单失败 / Diagnostics pass, but delegation fails.** 检查目标应用登录、网络与账户用量。 Check the target app’s login, connectivity, and usage limits.
-- **卸载 / Uninstall.** 在 DSH 的 **Plugins** 中禁用或移除 **TwinRelay bridge**，删除仍存在的旧 `codex_messenger` 配置，再运行 `codex plugin remove deepseek-harness@local-dsh`。 Disable or remove **TwinRelay bridge** in DSH, delete any remaining legacy `codex_messenger` configuration, then run `codex plugin remove deepseek-harness@local-dsh`.
+- **卸载 / Uninstall.** 先运行 `./Install-TwinRelayDshDesktop.ps1 -Remove` 移除原生侧栏连接配置，再在 DSH 的 **Plugins** 中禁用或移除 **TwinRelay bridge**，删除仍存在的旧 `codex_messenger` 配置，最后运行 `codex plugin remove deepseek-harness@local-dsh`。联动会话文件会保留。 Run `./Install-TwinRelayDshDesktop.ps1 -Remove` to remove the native connector configuration, disable or remove **TwinRelay bridge** in DSH, remove any remaining legacy `codex_messenger` server, then run `codex plugin remove deepseek-harness@local-dsh`. Linked conversation files are kept.
 
 ## 开发与报告问题 · Development and reporting bugs
 
 ```powershell
 python -m unittest discover -s tests
+node --test tests/test_dsh_desktop.mjs
 node --test tests/test_dsh_plugin.mjs
 ```
 
-测试覆盖桥接协议、递归保护、批量与对照错误、联动会话、DSH bundle 清单，以及原生工具注册和预览。The tests cover the bridge protocol, recursion guard, batch and comparison failures, linked conversations, DSH bundle metadata, and native tool registration and preview.
+测试覆盖桥接协议、递归保护、批量与对照错误、联动会话、Pocket、原生侧栏连接、DSH bundle 清单，以及原生工具注册和预览。The tests cover the bridge protocol, recursion guard, batch and comparison failures, linked conversations, Pocket, the native sidebar connector, DSH bundle metadata, and native tool registration and preview.
 
 提交 GitHub Issue 时，请附 Windows、Python、Codex、DSH 版本和可公开的错误信息。请勿附任务正文、凭据或私有目录内容。
 

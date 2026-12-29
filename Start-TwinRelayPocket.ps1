@@ -3,9 +3,10 @@ param(
     [Parameter(Mandatory)]
     [string]$Workspace,
     [ValidateSet('Local', 'LAN', 'QuickTunnel', 'NamedTunnel')]
-    [string]$Mode = 'LAN',
+    [string]$Mode = 'Local',
     [string]$PublicUrl,
     [string]$Cloudflared,
+    [switch]$IncludeManaged,
     [ValidateRange(1, 65535)]
     [int]$Port = 8765
 )
@@ -14,6 +15,7 @@ $ErrorActionPreference = 'Stop'
 $python = (Get-Command python.exe -ErrorAction Stop).Source
 $scriptPath = Join-Path $PSScriptRoot 'plugins/deepseek-harness/server/pocket.py'
 $launchArgs = @($scriptPath, '--workspace', $Workspace, '--port', $Port)
+if ($IncludeManaged) { $launchArgs += '--include-managed' }
 switch ($Mode) {
     'LAN' { $launchArgs += '--lan' }
     'QuickTunnel' {

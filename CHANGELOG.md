@@ -1,8 +1,16 @@
 # 未发布 / Unreleased
 
 - 新增原生 DSH 插件 `plugins/dsh-twinrelay`，直接提供七项 TwinRelay 工具：派单、批量、双端对照、联动会话、联动会话查询、预览和连接状态，无需手动配置 MCP。 Add a native DSH bundle exposing all seven TwinRelay tools without manual MCP setup.
-- 安装器现在一次安装 Codex 插件和 DSH bundle；桥接增加单次 JSON 调用入口，并把 DSH 沙箱内的临时文件放入会话工作区。 The installer now sets up both the Codex plugin and the DSH bundle; the bridge adds a single-call JSON entry and places DSH sandbox temporary files in the session workspace.
-- 可选联动会话与 Pocket 手机网页沿用上游 1.4.0 / 1.5.0 的实现，原生 DSH 工具同样支持联动 ID。 Optional linked conversations and TwinRelay Pocket keep the upstream 1.4.0 / 1.5.0 behavior, and the native DSH tools support linked conversation IDs too.
+- 安装器现在一次安装 Codex 插件、DSH bundle 和 DSH 桌面连接器，并避免同时写入旧版反向 MCP。桥接增加单次 JSON 调用入口，并把 DSH 沙箱内的临时文件放入会话工作区。 The installer now sets up the Codex plugin, DSH bundle, and Desktop connector together while avoiding a duplicate legacy reverse MCP row; the bridge adds a single-call JSON entry and places temporary files inside the session workspace.
+- 原生 DSH 工具沿用上游的原生侧栏同步、联动会话和 Pocket 功能。 The native DSH tools retain the upstream native-sidebar sync, linked conversations, and Pocket behavior.
+
+# TwinRelay 1.6.0 / 双栖信使 1.6.0
+
+- Native DSH workspace creation, named and pinned chats, and Pocket continuation through the same desktop Host.
+- A persistent Codex TwinRelay sidebar section on supported App Server builds.
+- Completed native desktop text turns from both agents appear in Pocket and are cached locally.
+- Pocket conversation picker and temporary HTTPS access with workspace-scoped authentication.
+- Pocket reports a busy Codex Desktop writer instead of starting a competing writer.
 
 # TwinRelay 1.5.0
 
