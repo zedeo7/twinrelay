@@ -1,3 +1,7 @@
+# Unreleased
+
+- Relicensed TwinRelay under NANCL 2.0 — Noncommercial Attribution and No-Claude License (revised 2027-01-02). Added the root LICENSE.md, copies in both plugin directories, a README license section, and a license section in the DSH bundle README.
+
 # TwinRelay 1.6.0
 
 - Pocket can start the official DSH Web host or link to a separately configured DSH Web endpoint. The native frontend opens in its own tab with DSH authentication.

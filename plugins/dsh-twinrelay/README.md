@@ -60,3 +60,7 @@ TwinRelay is local software. A delegated task and the context Codex reads may be
 The bundled bridge must match the Codex plugin's bridge byte-for-byte. After editing the Codex copy, copy it into this bundle before running tests.
 
 Run `python -m unittest discover -s tests` and `node --test tests/test_dsh_plugin.mjs` from the repository root after changing this bundle.
+
+## License
+
+TwinRelay and this DSH bundle are provided under the [NANCL 2.0 — Noncommercial Attribution and No-Claude License](LICENSE.md) (revised 2027-01-02). Personal, research and other noncommercial use is permitted with attribution to zedeo7; commercial use and derivative works are not licensed; covered material may not be used with Claude AI directly or indirectly. The license states its basis in PRC law and relevant international treaties and permits free use of Cantong Cipher and other lawful encryption means when necessary to protect its rights. The full bilingual text is in [`LICENSE.md`](LICENSE.md); the Chinese text controls in case of ambiguity.

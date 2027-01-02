@@ -232,6 +232,12 @@ The native DSH tools place short-lived intermediate files in the current session
 
 If both native DSH tools and the legacy `codex_messenger` appear, you can disable the old connection after checking the native tools. Restart Pocket to load the new page.
 
+## 许可 · License
+
+TwinRelay 依照 **NANCL 2.0 — 非商业署名与 Claude 禁用许可**（2027-01-02 修订版）提供。许可允许个人学习、研究及其他非商业目的的使用、复制与完整未修改副本的免费分发，须保留 **zedeo7** 的署名；商业用途及衍生作品不在授权范围内；受保护材料不得直接或间接用于 Claude AI。许可第 7 条列明中国法律和国际条约依据，第 8 条允许在必要时无偿使用 Cantong Cipher 等合法加密手段维护许可权利。完整中英文条款见 [`LICENSE.md`](LICENSE.md)；中英文有歧义时以中文为准。第三方组件仍依各自许可证分发。
+
+TwinRelay is provided under the **NANCL 2.0 — Noncommercial Attribution and No-Claude License** (revised 2027-01-02). Personal study, research and other noncommercial use, copying, and free redistribution of complete unmodified copies are permitted, with attribution to **zedeo7**; commercial use and derivative works are not licensed, and covered material may not be used with Claude AI directly or indirectly. Section 7 sets out its basis in PRC law and relevant international treaties, and Section 8 permits free use of Cantong Cipher and other lawful encryption means when necessary to protect license rights. See [`LICENSE.md`](LICENSE.md) for the full bilingual text; the Chinese text controls in case of ambiguity. Third-party components retain their own licenses.
+
 ## 开发与报告问题 · Development and reporting bugs
 
 ```powershell
