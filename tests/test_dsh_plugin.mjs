@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 
 import { apply } from '../plugins/dsh-twinrelay/index.js';
@@ -50,10 +53,10 @@ test('registers seven uniquely named tools with schemas and cleanup', () => {
   const relay = tools.get('twinrelay_relay_message').parameters.properties;
   assert.ok(relay.conversation_id);
   assert.deepEqual(relay.target.enum, ['codex', 'deepseek-harness']);
-  assert.deepEqual(
-    tools.get('twinrelay_conversation_info').parameters.required,
-    ['conversation_id'],
-  );
+  const conversation = tools.get('twinrelay_conversation_info').parameters;
+  assert.equal(conversation.required, undefined);
+  assert.ok(conversation.properties.conversation_id);
+  assert.ok(conversation.properties.workspace);
   for (const dispose of disposers) dispose();
   assert.equal(tools.size, 0);
 });
@@ -102,5 +105,53 @@ test('bridge errors surface as tool errors', async (t) => {
       return;
     }
     throw error;
+  }
+});
+
+test('conversation info can list links and resolve a stored native session ID', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'twinrelay-links-'));
+  const previous = process.env.TWINRELAY_DATA_HOME;
+  process.env.TWINRELAY_DATA_HOME = root;
+  const id = '00000000-0000-4000-8000-000000000042';
+  try {
+    mkdirSync(join(root, 'conversations', id), { recursive: true });
+    writeFileSync(join(root, 'conversations', id, 'conversation.json'), JSON.stringify({
+      schemaVersion: 1,
+      conversationId: id,
+      workspace: 'C:\\Work\\S2R+\\app',
+      label: 'S2R review',
+      sessions: { 'deepseek-harness': 'session-main-s2r' },
+      turns: [{ target: 'deepseek-harness', task: 'private', answer: 'private', at: '2027-01-02T02:00:00+00:00' }],
+      turnCount: 1,
+    }));
+    const { tools } = loadTools();
+    const signal = new AbortController().signal;
+    const listing = await tools.get('twinrelay_conversation_info').execute({}, { signal });
+    assert.equal(listing.data.total, 1);
+    assert.equal(listing.data.conversations[0].conversationId, id);
+    assert.doesNotMatch(listing.text, /private/);
+    const filtered = await tools.get('twinrelay_conversation_info').execute(
+      { workspace: 's2r+' }, { signal },
+    );
+    assert.equal(filtered.data.total, 1);
+    const alias = await tools.get('twinrelay_conversation_info').execute(
+      { conversation_id: 'session-main-s2r' }, { signal },
+    );
+    assert.equal(alias.data.conversationId, id);
+    assert.equal(alias.data.matchedBy, 'nativeSessionId');
+    await assert.rejects(
+      tools.get('twinrelay_conversation_info').execute({ conversation_id: 'session-main' }, { signal }),
+      /Conversation not found.*omit conversation_id/,
+    );
+  } catch (error) {
+    if (childProcessBlocked(error)) {
+      t.skip('This sandbox blocks Node child processes with piped stdio.');
+      return;
+    }
+    throw error;
+  } finally {
+    if (previous === undefined) delete process.env.TWINRELAY_DATA_HOME;
+    else process.env.TWINRELAY_DATA_HOME = previous;
+    rmSync(root, { recursive: true, force: true });
   }
 });

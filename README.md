@@ -17,7 +17,7 @@ Connect Codex and DeepSeek Harness (DSH) on Windows. The Codex plugin delegates 
 Requires Windows x64, Python 3.9+, DSH 0.4.0-rc.2 or a compatible later 0.4 release, and a signed-in Codex CLI. Verify that both apps can answer a normal prompt first.
 
 1. **下载 / Download.** 从 GitHub 下载 ZIP（或 [Releases](https://github.com/zedeo7/twinrelay/releases)），解压到长期保留的目录。 Download the ZIP from GitHub (or Releases) and extract it to a permanent directory.
-2. **退出 DSH 并一次安装两端 / Quit DSH and install both sides.** 先完全退出 DeepSeek Harness，再在解压目录运行 `./Install-TwinRelay.ps1`。脚本会安装 Codex 插件、写入本机 Python 和 Codex 路径、装入原生 DSH bundle，并接入 DSH 原生侧栏连接器；不会再写入旧版反向 MCP。Quit DeepSeek Harness completely, then run the installer. It installs the Codex plugin, records the local Python and Codex paths, adds the native DSH bundle, and enables the native sidebar connector without adding the legacy reverse MCP row.
+2. **退出 DSH 并一次安装两端 / Quit DSH and install both sides.** 先完全退出 DeepSeek Harness，再在解压目录运行 `./Install-TwinRelay.ps1`。脚本会安装 Codex 插件、写入本机 Python 路径（Codex 自动发现）、装入原生 DSH bundle，并接入 DSH 原生侧栏连接器；不会再写入旧版反向 MCP。 Quit DeepSeek Harness completely, then run the installer. It installs the Codex plugin, records the local Python path, auto-discovers Codex, adds the native DSH bundle, and enables the native sidebar connector without adding the legacy reverse MCP row.
 3. **启动并新开会话 / Start and open new sessions.** 重新启动 DSH，并新开一个 Codex 会话和一个 DSH 会话。DSH 工具没出现时重启一次 DSH。 Start DSH again, then open a new Codex session and a new DSH session; restart DSH once if its tools do not appear.
 
 DSH 安装在非默认目录时，在 DSH 的 **Plugins**（插件）页面点击 **Add plugin**（添加插件），选择解压目录下的 `plugins/dsh-twinrelay`，再运行 `./Install-TwinRelayDshDesktop.ps1 -SkipReverseMcp` 接入原生侧栏。若要让 DSH 保持运行，也可以这样安装，无需运行主安装器。
@@ -43,9 +43,9 @@ For the DSH side, use **Plugins** > **Add plugin** for `plugins/dsh-twinrelay`, 
 
 ### 旧版手动反向配置 / Legacy manual reverse setup
 
-`./Install-TwinRelay.ps1 -PrintReverseConfig` 仍会输出旧版 DSH MCP 配置，包括服务器名 `codex_messenger`、命令、参数和环境变量。单独运行 `./Install-TwinRelayDshDesktop.ps1`（不带 `-SkipReverseMcp`）也会在缺少该服务器时写入旧版反向 MCP。安装原生插件后不要再保留旧版 `codex_messenger`，否则 DSH 会话会同时看到两套工具。
+`./Install-TwinRelay.ps1 -PrintReverseConfig` 仍会输出旧版 DSH MCP 配置：服务器名 `codex_messenger`、命令、参数和超时；Codex 路径由桥接动态发现，不再写死版本目录。单独运行 `./Install-TwinRelayDshDesktop.ps1`（不带 `-SkipReverseMcp`）也会在缺少该服务器时写入旧版反向 MCP。安装原生插件后应禁用或删除旧版 `codex_messenger`，否则 DSH 会话会同时看到两套工具。
 
-`./Install-TwinRelay.ps1 -PrintReverseConfig` still prints the old DSH MCP server settings: server name `codex_messenger`, command, arguments, and environment. Running `./Install-TwinRelayDshDesktop.ps1` without `-SkipReverseMcp` also adds that legacy reverse MCP row when it is missing. After installing the native plugin, remove the legacy `codex_messenger` server so DSH does not show two copies of the same tools.
+`./Install-TwinRelay.ps1 -PrintReverseConfig` still prints the old DSH MCP server settings: server name `codex_messenger`, command, arguments, and timeout. Codex is discovered dynamically, so no versioned executable path is pinned. Running `./Install-TwinRelayDshDesktop.ps1` without `-SkipReverseMcp` also adds that legacy reverse MCP row when it is missing. After installing the native plugin, disable or remove the legacy `codex_messenger` server so DSH does not show two copies of the same tools.
 
 ## 工具 · Tools
 
@@ -59,7 +59,7 @@ The Codex side exposes unprefixed MCP tool names. The native DSH bundle register
 | 并行派发最多三项独立任务 / Run up to three independent tasks concurrently | `run_batch` | `twinrelay_run_batch` |
 | 让 Codex 与另一路 DSH 各自作答 / Compare independent Codex and DSH answers | `compare_answers` | `twinrelay_compare_answers` |
 | 新建或续接联动会话 / Start or continue a linked conversation | `relay_message` | `twinrelay_relay_message` |
-| 查看联动工作区和会话编号 / Inspect a link's workspace and session IDs | `conversation_info` | `twinrelay_conversation_info` |
+| 查看联动工作区和会话编号，或列出并筛选联动会话 / Inspect a link, or list and filter linked conversations | `conversation_info` | `twinrelay_conversation_info` |
 | 联系模型前预览目标和限制 / Preview destination and limits without a model call | `preview_task` | `twinrelay_preview_task` |
 | 检查本地程序发现情况 / Check local executable discovery | `connection_status` | `twinrelay_connection_status` |
 
@@ -73,9 +73,9 @@ In Codex, ask TwinRelay to send separate README and installer reviews to DSH. In
 
 The native bundle lives in `plugins/dsh-twinrelay` and is self-contained. `index.js` registers all seven tools over the bundled local bridge, so no manual MCP server is required. `engines.dsh` declares compatibility with DSH `^0.4.0-rc.2`.
 
-安装器把本机路径写入 `plugins/dsh-twinrelay/twinrelay.local.json`。也可在 DSH 插件配置中覆盖 `python`、`codex` 和 `toolTimeoutMs`，或设置 `TWINRELAY_PYTHON`、`DSH_BRIDGE_CODEX`。工具超时默认 115 秒，每项任务最多 100 秒。修改本地 JSON 后，在 **Plugins** 中禁用再启用 **TwinRelay bridge**（或重启 DSH）以重新加载路径。
+安装器只把本机 Python 路径和超时写入 `plugins/dsh-twinrelay/twinrelay.local.json`，不固定 Codex 版本路径。桥接每次调用按以下顺序解析 `codex.exe`：仍存在的 `codex` 配置或 `DSH_BRIDGE_CODEX`、`PATH`、Codex Desktop 的 `bin` 目录下最新的可用版本。失效的旧配置会被跳过，并在连接状态中标记出来。也可在 DSH 插件配置中覆盖 `python`、`codex` 和 `toolTimeoutMs`。工具超时默认 115 秒，每项任务最多 100 秒。修改本地 JSON 后，在 **Plugins** 中禁用再启用 **TwinRelay bridge**（或重启 DSH）以重新加载。
 
-The installer records local executable paths in `plugins/dsh-twinrelay/twinrelay.local.json`. You can also override `python`, `codex`, and `toolTimeoutMs` in the plugin row config, or set `TWINRELAY_PYTHON` and `DSH_BRIDGE_CODEX`. The bridge deadline defaults to 115 seconds; each task has a 100-second limit. After editing the local JSON, disable and re-enable **TwinRelay bridge** in **Plugins** (or restart DSH) to reload the paths.
+The installer records only the local Python path and timeout in `plugins/dsh-twinrelay/twinrelay.local.json`; it does not pin a versioned Codex executable. On every call the bridge resolves `codex.exe` in this order: a still-existing configured `codex` path or `DSH_BRIDGE_CODEX`, `PATH`, then the newest existing `codex.exe` under Codex Desktop's `bin` directory. A stale pin is skipped and reported by connection status. You can also override `python`, `codex`, and `toolTimeoutMs` in the plugin row config. The bridge deadline defaults to 115 seconds; each task has a 100-second limit. After editing the local JSON, disable and re-enable **TwinRelay bridge** in **Plugins** (or restart DSH) to reload.
 
 ## 联动会话 · Linked conversations
 
@@ -87,7 +87,7 @@ Use `relay_message` for multi-turn collaboration, or `twinrelay_relay_message` f
 
 For example, ask Codex to start a linked conversation and have DSH draft a test plan. In DSH, use the same link ID to get a Codex review. Back in Codex, reuse the ID to ask DSH for revisions. The default target is the other agent.
 
-- `conversation_info`（DSH 原生端为 `twinrelay_conversation_info`）在本机查看联动目录、两个原生会话 ID 和轮次，无需调用模型。 It shows the workspace, native session IDs and turn count without a model request.
+- `conversation_info`（DSH 原生端为 `twinrelay_conversation_info`）在本机查看联动目录、两个原生会话 ID 和轮次，无需调用模型。它接受联动 UUID，也接受联动记录里保存的 Codex 或 DSH 原生会话 ID；省略 `conversation_id` 会列出全部联动会话，可用 `workspace` 片段筛选。普通主会话如果没有登记为联动记录，会返回带说明的“Conversation not found”，不会冒充联动会话。 `conversation_info` (or `twinrelay_conversation_info`) shows the workspace, native session IDs and turn count locally. It accepts a TwinRelay UUID or a native Codex/DSH session ID stored in a link; omit `conversation_id` to list all links and optionally filter by a `workspace` substring. A standalone main session that was never linked returns an explanatory “Conversation not found” instead of being treated as a link.
 - 两端使用同一个目录。每轮只交接上次接收之后最多三条对端的任务和答复片段，已有的本端上下文由原生会话保留。 Both agents use the same directory. Each turn sends up to three bounded request-and-answer excerpts from the other agent since the target last participated; the target retains its own history natively.
 - 联动记录默认在 `%LOCALAPPDATA%\TwinRelay\conversations`，可用 `TWINRELAY_DATA_HOME` 自定义根目录。两边须指向同一位置。原生会话由各自的 CLI 持久化。启用下面的原生侧栏连接后，Pocket 会同步已联动聊天里完成的文本问答。 Relay records default to `%LOCALAPPDATA%\TwinRelay\conversations`. Set the same `TWINRELAY_DATA_HOME` on both sides to override the root. Each CLI persists its native session. With native integration enabled, Pocket mirrors completed text turns only from linked desktop chats.
 - 任务以只读权限运行。交接片段可能发给另一侧的模型服务，只为可跨服务共享的内容使用联动会话。 Tasks run read-only. Handoff excerpts may be sent to the other provider, so use a link only for material you intend to share across providers.
@@ -217,9 +217,9 @@ The native DSH tools place short-lived intermediate files in the current session
 ## 排查与卸载 · Troubleshoot and uninstall
 
 - **DSH 看不到插件或工具 / DSH cannot see the bundle or tools.** 确认 DSH 版本满足 `^0.4.0-rc.2`，在 **Plugins** 中确认 **TwinRelay bridge** 已启用，然后新开会话；必要时重启 DSH。 Check the DSH version, confirm **TwinRelay bridge** is enabled, open a new session, and restart DSH if needed.
-- **找不到程序 / Executable not found.** 重新运行安装器，或修改 `plugins/dsh-twinrelay/twinrelay.local.json` 中的 `python`、`codex` 路径，然后禁用再启用 **TwinRelay bridge**（或重启 DSH）。旧版手动 MCP 配置仍使用 `TWINRELAY_DSH_HOME`、`DSH_BRIDGE_CODEX`。 Rerun the installer or edit the paths in `twinrelay.local.json`, then disable and re-enable **TwinRelay bridge** (or restart DSH). The legacy manual MCP setup still uses `TWINRELAY_DSH_HOME` and `DSH_BRIDGE_CODEX`.
-- **同时看到两套工具 / Two copies of the tools.** 删除旧的手动 `codex_messenger` MCP 服务器，保留原生 **TwinRelay bridge** 即可。 Remove the manual `codex_messenger` MCP server and keep the native bundle.
-- **诊断正常但派单失败 / Diagnostics pass, but delegation fails.** 检查目标应用登录、网络与账户用量。 Check the target app’s login, connectivity, and usage limits.
+- **找不到程序 / Executable not found.** 先看 `connection_status` 的 `executable`、`executableSource` 与 `staleConfiguredExecutable`：失效的旧路径会自动回退到 `PATH` 或 Codex Desktop 最新版本目录，无需手工追着版本目录改配置。若仍为空，确认 Codex Desktop 已安装并更新，或设置有效的 `python` / `codex` 路径后重启桥接。旧版手动 MCP 配置仍使用 `TWINRELAY_DSH_HOME`、`DSH_BRIDGE_CODEX`。 Check `executable`, `executableSource`, and `staleConfiguredExecutable` in connection status first: a stale pin falls back to `PATH` or the newest Codex Desktop version directory automatically. If it is still empty, verify Codex Desktop is installed or set a valid `python` / `codex` path and reload the bridge. The legacy manual MCP setup still uses `TWINRELAY_DSH_HOME` and `DSH_BRIDGE_CODEX`.
+- **同时看到两套工具 / Two copies of the tools.** 禁用或删除旧的手动 `codex_messenger` MCP 服务器，保留原生 **TwinRelay bridge**；旧条目可能还写死已经消失的 Codex 版本路径。 Disable or remove the manual `codex_messenger` MCP server and keep the native bundle; that legacy row may still pin a deleted Codex version path.
+- **诊断正常但派单失败 / Diagnostics pass, but delegation fails.** 工具错误现在会附带 Codex CLI 的有界错误摘要（不回显任务正文）；据此检查目标应用登录、网络、账户用量或本地权限。 The tool error now includes a bounded Codex CLI diagnostic summary without echoing the prompt; use it to check the target app’s login, connectivity, usage limits, or local permissions.
 - **卸载 / Uninstall.** 先运行 `./Install-TwinRelayDshDesktop.ps1 -Remove` 移除原生侧栏连接配置，再在 DSH 的 **Plugins** 中禁用或移除 **TwinRelay bridge**，删除仍存在的旧 `codex_messenger` 配置，最后运行 `codex plugin remove deepseek-harness@local-dsh`。联动会话文件会保留。 Run `./Install-TwinRelayDshDesktop.ps1 -Remove` to remove the native connector configuration, disable or remove **TwinRelay bridge** in DSH, remove any remaining legacy `codex_messenger` server, then run `codex plugin remove deepseek-harness@local-dsh`. Linked conversation files are kept.
 
 ## 融合更新 · Integrated desktop tools

@@ -280,17 +280,23 @@ function makeTools(settings, ctx) {
     {
       ...common,
       name: 'twinrelay_conversation_info',
-      description: 'Look up a linked TwinRelay conversation\'s workspace, native session IDs, turn count, and '
-        + 'recent turn timestamps locally without calling a model.',
+      description: 'Look up a linked TwinRelay conversation by its TwinRelay UUID or by a native Codex/DSH session ID '
+        + 'stored in the link. Omit conversation_id to list every linked conversation, optionally filtered by a '
+        + 'case-insensitive workspace path substring. Returns workspace, native session IDs, turn count, and recent '
+        + 'turn times locally without calling a model. A standalone native session that was never linked is not a '
+        + 'TwinRelay conversation.',
       parameters: {
         type: 'object',
         properties: {
           conversation_id: {
-            type: 'string', format: 'uuid',
-            description: 'Linked conversation ID returned by twinrelay_relay_message.',
+            type: 'string', minLength: 1,
+            description: 'TwinRelay UUID returned by twinrelay_relay_message, or a native session ID stored in a link.',
+          },
+          workspace: {
+            type: 'string',
+            description: 'When listing, keep only linked workspaces containing this path text (case-insensitive).',
           },
         },
-        required: ['conversation_id'],
         additionalProperties: false,
       },
       execute: execute('conversation_info'),
@@ -306,8 +312,8 @@ function makeTools(settings, ctx) {
     {
       ...common,
       name: 'twinrelay_connection_status',
-      description: 'Check whether TwinRelay can find the local Codex executable. Does not call a model or check '
-        + 'login and network access.',
+      description: 'Check how TwinRelay resolves the local Codex executable, including a stale configured path, PATH, '
+        + 'and current Codex Desktop version directories. Does not call a model or check login and network access.',
       parameters: {
         type: 'object', properties: {}, additionalProperties: false,
       },

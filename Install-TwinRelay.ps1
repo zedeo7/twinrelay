@@ -9,12 +9,20 @@ $python = (Get-Command python.exe -ErrorAction Stop).Source
 $bridge = Join-Path $PSScriptRoot 'plugins/deepseek-harness/server/dsh_mcp.py'
 $dshBundle = Join-Path $PSScriptRoot 'plugins/dsh-twinrelay'
 
+function Resolve-CodexCli {
+    $command = Get-Command codex.exe -ErrorAction SilentlyContinue
+    if ($command) { return $command.Source }
+    $resolved = & $python $bridge --find-codex 2>$null
+    if ($LASTEXITCODE -eq 0 -and $resolved) {
+        return ([string]($resolved | Select-Object -First 1)).Trim()
+    }
+    throw 'Codex CLI was not found. Install or update Codex Desktop, or put codex.exe on PATH.'
+}
+
+$codex = Resolve-CodexCli
+
 & $python -c 'import sys; sys.exit(sys.version_info < (3, 9))'
 if ($LASTEXITCODE -ne 0) { throw 'TwinRelay requires Python 3.9 or later.' }
-$codex = & $python $bridge --find-codex
-if ($LASTEXITCODE -ne 0 -or -not $codex) {
-    throw 'Codex CLI not found. Install Codex Desktop or set DSH_BRIDGE_CODEX to codex.exe.'
-}
 
 if (-not $PrintReverseConfig) {
     $dshExe = Join-Path $DshHome 'DeepSeek Harness.exe'
@@ -66,7 +74,8 @@ if (-not $PrintReverseConfig) {
 
     $localConfig = [ordered]@{
         python = $python
-        codex = $codex
+        # Leave Codex empty so versioned desktop updates never leave a stale pin.
+        codex = ''
         toolTimeoutMs = 115000
     } | ConvertTo-Json
     $localConfigPath = Join-Path $dshBundle 'twinrelay.local.json'
@@ -99,7 +108,6 @@ if ($PrintReverseConfig) {
         transport = 'stdio'
         command = $python
         args = @($bridge, '--to-codex')
-        env = @{ DSH_BRIDGE_CODEX = $codex }
         toolCallTimeoutMs = 115000
     } | ConvertTo-Json -Depth 4
 }

@@ -42,8 +42,6 @@ if ($Remove) {
             '        transport: stdio',
             ('        command: ' + (ConvertTo-Json -InputObject $python -Compress)),
             ('        args: ' + (ConvertTo-Json -InputObject @($bridge, '--to-codex') -Compress)),
-            '        env:',
-            ('          DSH_BRIDGE_CODEX: ' + (ConvertTo-Json -InputObject $codex -Compress)),
             '        toolCallTimeoutMs: 115000'
         )
     }

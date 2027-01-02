@@ -48,7 +48,7 @@ TIMEOUT = 100
 ANSWER_LIMIT = 24000
 CODEX_RELAY_MARKER = "[TwinRelay linked message]"
 CODEX_RELAY_PREFIX = CODEX_RELAY_MARKER + "\n\n"
-VERSION = "1.6.0"
+VERSION = "1.6.1"
 PROTOCOLS = {"2025-03-26", "2025-06-18", "2025-11-25"}
 STATUS = {
     "name": "connection_status",
@@ -106,11 +106,17 @@ RELAY = {
 }
 CONVERSATION = {
     "name": "conversation_info",
-    "description": "Look up the linked workspace and native session IDs locally, without sending a model request.",
+    "description": (
+        "Look up a linked TwinRelay conversation by its UUID or a native session ID stored in the link, "
+        "or omit conversation_id to list links (optionally filtered by workspace). Runs locally."
+    ),
     "inputSchema": {
         "type": "object",
-        "properties": {"conversation_id": {"type": "string", "format": "uuid"}},
-        "required": ["conversation_id"], "additionalProperties": False,
+        "properties": {
+            "conversation_id": {"type": "string", "minLength": 1},
+            "workspace": {"type": "string"},
+        },
+        "additionalProperties": False,
     },
     "annotations": {"readOnlyHint": True, "openWorldHint": False},
 }
@@ -128,39 +134,62 @@ def result(message, error=False, structured=None):
     }
 
 
-def codex_executable():
-    configured = os.environ.get("DSH_BRIDGE_CODEX")
+def codex_discovery():
+    """Resolve Codex without trusting a stale pin from an older installation."""
+    configured = os.environ.get("DSH_BRIDGE_CODEX", "").strip()
+    info = {
+        "executable": None, "source": None,
+        "configured": configured or None, "configuredPresent": False,
+        "desktopCandidates": [],
+    }
     if configured:
-        if Path(configured).is_file():
-            return configured
-        if resolved := shutil.which(configured):
-            return resolved
-    on_path = shutil.which("codex.exe")
+        value = os.path.expandvars(os.path.expanduser(configured))
+        candidate = Path(value)
+        try:
+            if candidate.is_file():
+                info.update(executable=str(candidate), source="configured", configuredPresent=True)
+                return info
+        except OSError:
+            pass
+        if resolved := shutil.which(value):
+            info.update(executable=resolved, source="configured", configuredPresent=True)
+            return info
+    on_path = shutil.which("codex.exe" if os.name == "nt" else "codex")
     if on_path:
-        return on_path
+        info.update(executable=on_path, source="path")
+        return info
     local = os.environ.get("LOCALAPPDATA")
     if os.name != "nt" or not local:
-        return None
-    # Desktop installs the CLI in a versioned directory that may not be on PATH
-    # in a regular PowerShell window.
+        return info
+    # Codex Desktop keeps the CLI in a content-addressed directory that is
+    # replaced on update and is often absent from PATH. Prefer the freshest
+    # existing executable rather than a path recorded by a previous install.
     root = Path(local) / "OpenAI" / "Codex" / "bin"
     candidates = []
     try:
         for executable in root.glob("*/codex.exe"):
             try:
                 if executable.is_file():
-                    candidates.append((executable.stat().st_mtime_ns, executable))
+                    candidates.append((executable.stat().st_mtime_ns, str(executable)))
             except OSError:
                 continue
     except OSError:
-        return None
-    return str(max(candidates)[1]) if candidates else None
+        return info
+    candidates.sort(reverse=True)
+    info["desktopCandidates"] = [path for _, path in candidates]
+    if candidates:
+        info.update(executable=candidates[0][1], source="desktop")
+    return info
+
+
+def codex_executable():
+    return codex_discovery()["executable"]
 
 
 def connection_status():
     target = "codex" if REVERSE else "deepseek-harness"
-    codex = codex_executable()
-    present = bool(codex and Path(codex).is_file()) if REVERSE else (
+    codex = codex_discovery()
+    present = bool(codex["executable"] and Path(codex["executable"]).is_file()) if REVERSE else (
         (APP / "DeepSeek Harness.exe").is_file() and (APP / "resources/app.asar").is_file()
     )
     status = {
@@ -168,6 +197,15 @@ def connection_status():
         "permissions": "read-only", "maxParallelTasks": BATCH_LIMIT,
         "taskTimeoutSeconds": TIMEOUT, "loginAndNetwork": "not checked",
     }
+    if REVERSE:
+        configured_present = codex["configuredPresent"] if codex["configured"] else None
+        status.update(
+            executable=codex["executable"], executableSource=codex["source"],
+            configuredExecutable=codex["configured"],
+            configuredExecutablePresent=configured_present,
+            staleConfiguredExecutable=bool(codex["configured"] and configured_present is False),
+            desktopCandidates=codex["desktopCandidates"],
+        )
     return result(json.dumps(status), structured=status)
 
 def validate_task(task, workspace, label):
@@ -292,10 +330,27 @@ def run_dsh(task, cwd, *, state_dir=None, session_id=None):
     return native_result(final["text"], final["sessionId"])
 
 
+def command_error_detail(stderr, limit=800):
+    """Keep a short, printable tail of a CLI error instead of hiding the cause."""
+    text = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", stderr or "")
+    lines = [re.sub(r"\s+", " ", line).strip() for line in text.splitlines()]
+    # Codex may print a rollout preview containing the user's prompt. Keep
+    # diagnostic lines, never transcript speaker lines.
+    lines = [line for line in lines if line and not re.match(r"(?i)^(user|assistant|tool|system)\s*\|", line)]
+    marked = [line for line in lines if re.search(
+        r"(?i)\b(error|failed|failure|denied|refused|unauthorized|forbidden|timed out|timeout|limit)\b", line)]
+    lines = (marked or lines)[-4:]
+    return " | ".join(line[:300] for line in lines)[-limit:]
+
+
 def run_codex(task, cwd, *, persistent=False, session_id=None):
     executable = codex_executable()
     if not executable:
-        return result("Codex CLI executable was not found.", True)
+        return result(
+            "Codex CLI executable was not found. Install or update Codex Desktop, put codex.exe on PATH, "
+            "or set the codex path in twinrelay.local.json or DSH_BRIDGE_CODEX.",
+            True,
+        )
     try:
         with TemporaryDirectory(prefix="dsh-codex-", dir=temporary_root()) as directory:
             output = Path(directory) / "answer.txt"
@@ -326,7 +381,12 @@ def run_codex(task, cwd, *, persistent=False, session_id=None):
                 if "already has an active writer" in run.stderr:
                     return result("Codex Desktop is holding this thread open. Continue in Codex Desktop "
                                   "or release the thread there before sending from Pocket.", True)
-                return result(f"Codex CLI failed (exit {run.returncode}). Check Codex login and connectivity.", True)
+                detail = command_error_detail(run.stderr)
+                message = (f"Codex CLI failed (exit {run.returncode}). "
+                           "Check Codex login, connectivity, and local sandbox access.")
+                if detail:
+                    message += " Detail: " + detail
+                return result(message, True)
             answer = output.read_text(encoding="utf-8").strip()
             if not persistent:
                 return result(answer)
@@ -337,8 +397,8 @@ def run_codex(task, cwd, *, persistent=False, session_id=None):
             return native_result(answer, thread_id)
     except subprocess.TimeoutExpired:
         return result(f"Codex timed out after {TIMEOUT} seconds.", True)
-    except OSError:
-        return result("Could not launch Codex CLI or read its final response.", True)
+    except OSError as error:
+        return result(f"Could not launch Codex CLI or read its final response: {error}", True)
 
 
 def data_root():
@@ -498,7 +558,7 @@ def codex_app_delegation(item):
 
 def codex_remote_search_name(record):
     """Return the current title from the local App Server, without accessing pairing data."""
-    session_id = record["sessions"].get("codex")
+    session_id = record.get("sessions", {}).get("codex")
     if not codex_thread_link(session_id):
         return None
     thread = read_codex_thread(codex_executable(), session_id, int(monotonic() / 4))
@@ -605,27 +665,119 @@ def codex_thread_link(thread_id):
 
 
 def conversation_details(state):
-    details = {key: state[key] for key in ("conversationId", "workspace", "sessions", "turnCount")}
+    details = {
+        "conversationId": state["conversationId"], "workspace": state["workspace"],
+        "sessions": state.get("sessions") if isinstance(state.get("sessions"), dict) else {},
+        "turnCount": state.get("turnCount", 0),
+    }
     if state.get("codexSidebar"):
         details["codexSidebar"] = True
-    if link := codex_thread_link(state["sessions"].get("codex")):
+    if link := codex_thread_link(details["sessions"].get("codex")):
         details["codexLink"] = link
     if state.get("dshDesktop"):
         details.update(dshDesktop=True, nativeWorkspaceId=state.get("nativeWorkspaceId"))
     return details
 
 
-def conversation_info(conversation_id=None):
-    if not isinstance(conversation_id, str):
-        return result("Provide a TwinRelay conversation ID.", True)
+def conversation_records():
+    records = []
     try:
-        state = json.loads((conversation_dir(conversation_id) / "conversation.json").read_text(encoding="utf-8"))
-    except (ValueError, OSError):
-        return result("Conversation not found in the local TwinRelay data directory.", True)
+        directories = list(data_root().iterdir())
+    except OSError:
+        return records
+    for directory in directories:
+        if not directory.is_dir():
+            continue
+        try:
+            state = json.loads((directory / "conversation.json").read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            continue
+        if (isinstance(state, dict) and isinstance(state.get("conversationId"), str)
+                and isinstance(state.get("workspace"), str)):
+            records.append(state)
+    return records
+
+
+def conversation_summary(state):
     details = conversation_details(state)
-    details["recentTurns"] = [
-        {"target": turn["target"], "at": turn["at"]} for turn in state["turns"][-6:]
+    details["label"] = state.get("label")
+    turns = [turn for turn in state.get("turns") or []
+             if isinstance(turn, dict) and isinstance(turn.get("at"), str)]
+    details["lastTurnAt"] = turns[-1]["at"] if turns else None
+    return details
+
+
+def list_conversations(workspace=None):
+    records = conversation_records()
+    filter_value = workspace.strip() if isinstance(workspace, str) else ""
+    if filter_value:
+        needle = filter_value.replace("\\", "/").rstrip("/").casefold()
+        records = [record for record in records
+                   if needle in record["workspace"].replace("\\", "/").rstrip("/").casefold()]
+    summaries = [conversation_summary(record) for record in records]
+    summaries.sort(key=lambda item: (item.get("lastTurnAt") or "", item["conversationId"]), reverse=True)
+    payload = {
+        "conversations": summaries, "total": len(summaries),
+        "dataRoot": str(data_root()),
+    }
+    if filter_value:
+        payload["workspaceFilter"] = filter_value
+    return result(json.dumps(payload, ensure_ascii=False), structured=payload)
+
+
+def conversation_info(conversation_id=None, workspace=None):
+    if conversation_id is None or (isinstance(conversation_id, str) and not conversation_id.strip()):
+        if workspace is not None and not isinstance(workspace, str):
+            return result("Provide a workspace filter as a string.", True)
+        return list_conversations(workspace)
+    if not isinstance(conversation_id, str):
+        return result("Provide a valid TwinRelay conversation ID or native session ID.", True)
+    if workspace is not None:
+        return result("Provide either conversation_id or workspace, not both.", True)
+    lookup = conversation_id.strip()
+    state = None
+    matched_by = None
+    matched_session = None
+    try:
+        loaded = json.loads((conversation_dir(lookup) / "conversation.json").read_text(encoding="utf-8"))
+        if (isinstance(loaded, dict) and isinstance(loaded.get("conversationId"), str)
+                and isinstance(loaded.get("workspace"), str)):
+            state, matched_by = loaded, "conversationId"
+    except (ValueError, OSError):
+        pass
+    if state is None:
+        matches = []
+        for record in conversation_records():
+            sessions = record.get("sessions")
+            if not isinstance(sessions, dict):
+                continue
+            for target, session_id in sessions.items():
+                if isinstance(session_id, str) and session_id.casefold() == lookup.casefold():
+                    matches.append((record, target, session_id))
+        if len(matches) > 1:
+            ids = ", ".join(sorted({record["conversationId"] for record, _, _ in matches}))
+            return result(f"Conversation ID is ambiguous across linked conversations: {ids}.", True)
+        if matches:
+            state, target, session_id = matches[0]
+            matched_by = "nativeSessionId"
+            matched_session = {"target": target, "sessionId": session_id}
+    if state is None:
+        return result(
+            "Conversation not found in the local TwinRelay data directory. Provide a linked TwinRelay "
+            "UUID or a native session ID stored in a link, or omit conversation_id to list linked conversations.",
+            True,
+        )
+    details = conversation_details(state)
+    details["matchedBy"] = matched_by
+    if matched_session:
+        details["matchedSession"] = matched_session
+    recent = [
+        {"target": turn["target"], "at": turn["at"]}
+        for turn in state.get("turns") or []
+        if isinstance(turn, dict) and isinstance(turn.get("target"), str)
+        and isinstance(turn.get("at"), str)
     ]
+    details["recentTurns"] = recent[-6:]
     return result(json.dumps(details, ensure_ascii=False), structured=details)
 
 
@@ -759,7 +911,7 @@ def respond(request):
             return relay_message(arguments.get("task"), arguments.get("workspace"), arguments.get("label"),
                                  arguments.get("conversation_id"), arguments.get("target"))
         if name == CONVERSATION["name"]:
-            return conversation_info(arguments.get("conversation_id"))
+            return conversation_info(arguments.get("conversation_id"), arguments.get("workspace"))
         if params.get("name") == STATUS["name"]:
             return connection_status()
         if params.get("name") == BATCH["name"]:

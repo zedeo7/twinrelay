@@ -2,6 +2,13 @@
 
 - Relicensed TwinRelay under NANCL 2.0 — Noncommercial Attribution and No-Claude License (revised 2027-01-02). Added the root LICENSE.md, copies in both plugin directories, a README license section, and a license section in the DSH bundle README.
 
+# TwinRelay 1.6.1 / 双栖信使 1.6.1
+
+- Codex 路径自动发现：失效的 `DSH_BRIDGE_CODEX` / `twinrelay.local.json` 路径不再阻断派单，会回退到 `PATH` 和 Codex Desktop 最新的版本目录。连接状态会报告实际采用的可执行文件、来源、失效配置和候选版本。
+- `conversation_info` 现在可省略 `conversation_id` 列出所有联动会话，也可按工作区片段筛选，或直接用联动记录里的 Codex / DSH 原生会话 ID 反查；普通未联动会话会得到可操作的错误说明。列表只返回元数据，不包含任务或答复正文。
+- 同步桥接修复：Codex 链接、长答复保留上限、桌面端长响应读取和首次联动标题更新。
+- Codex CLI 失败时返回有界的错误摘要，过滤 user/assistant 等会话预览行，便于区分账号额度、登录和本地权限问题，同时不在错误中回显任务正文。
+
 # TwinRelay 1.6.0
 
 - Pocket can start the official DSH Web host or link to a separately configured DSH Web endpoint. The native frontend opens in its own tab with DSH authentication.
@@ -14,10 +21,6 @@
 - Save a new Codex thread title independently of assigning it to a native sidebar section.
 
 # TwinRelay 1.6.0-preview.4
-
-- 新增原生 DSH 插件 `plugins/dsh-twinrelay`，直接提供七项 TwinRelay 工具：派单、批量、双端对照、联动会话、联动会话查询、预览和连接状态，无需手动配置 MCP。 Add a native DSH bundle exposing all seven TwinRelay tools without manual MCP setup.
-- 安装器现在一次安装 Codex 插件、DSH bundle 和 DSH 桌面连接器，并避免同时写入旧版反向 MCP。桥接增加单次 JSON 调用入口，并把 DSH 沙箱内的临时文件放入会话工作区。 The installer now sets up the Codex plugin, DSH bundle, and Desktop connector together while avoiding a duplicate legacy reverse MCP row; the bridge adds a single-call JSON entry and places temporary files inside the session workspace.
-- 原生 DSH 工具沿用上游的原生侧栏同步、联动会话和 Pocket 功能。 The native DSH tools retain the upstream native-sidebar sync, linked conversations, and Pocket behavior.
 
 - Windows Codex Desktop CLI discovery outside PATH; Pocket chat naming and native Codex links in linked conversation results.
 

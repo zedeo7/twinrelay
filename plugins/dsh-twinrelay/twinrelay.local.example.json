@@ -1,5 +1,5 @@
 {
   "python": "C:\\Path\\To\\python.exe",
-  "codex": "C:\\Path\\To\\codex.exe",
+  "codex": "",
   "toolTimeoutMs": 115000
 }

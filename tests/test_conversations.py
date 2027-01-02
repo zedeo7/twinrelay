@@ -69,7 +69,7 @@ class ConversationTests(unittest.TestCase):
                 created = bridge.relay_message("Task", target="deepseek-harness")["structuredContent"]
             state = json.loads((bridge.conversation_dir(created["conversationId"]) / "conversation.json").read_text())
             native = {"target": "deepseek-harness", "source": "desktop", "key": "10",
-                      "task": "typed on desktop", "answer": "desktop answer", "at": "2026-12-31T00:00:00+00:00"}
+                      "task": "typed on desktop", "answer": "desktop answer", "at": "2099-12-31T00:00:00+00:00"}
             with patch.object(bridge, "desktop_dsh_turns", return_value=[native]):
                 self.assertEqual(len(bridge.linked_turns(state)), 2)
             with patch.object(bridge, "desktop_dsh_turns", return_value=[]):
@@ -103,3 +103,64 @@ class ConversationTests(unittest.TestCase):
             record = bridge.conversation_dir(created["conversationId"]) / "conversation.json"
             saved = json.loads(record.read_text(encoding="utf-8"))
             self.assertEqual(saved["turns"][0]["answer"], answer)
+
+class ConversationLookupTests(unittest.TestCase):
+    @staticmethod
+    def write_record(root, conversation_id, workspace, label, sessions, turns):
+        directory = root / "conversations" / conversation_id
+        directory.mkdir(parents=True)
+        state = {
+            "schemaVersion": 1, "conversationId": conversation_id, "workspace": workspace,
+            "label": label, "sessions": sessions, "turns": turns, "turnCount": len(turns),
+        }
+        (directory / "conversation.json").write_text(json.dumps(state), encoding="utf-8")
+
+    def test_list_filter_native_alias_and_unknown_id(self):
+        first = "00000000-0000-4000-8000-000000000001"
+        second = "00000000-0000-4000-8000-000000000002"
+        codex_session = "11111111-1111-4111-8111-111111111111"
+        with TemporaryDirectory() as directory, patch.dict(os.environ, {"TWINRELAY_DATA_HOME": directory}):
+            root = Path(directory)
+            self.write_record(
+                root, first, r"C:\Work\S2R+\app", "S2R review",
+                {"codex": codex_session, "deepseek-harness": "session-main-s2r"},
+                [{"target": "codex", "task": "private first", "answer": "private answer",
+                  "at": "2027-01-02T02:00:00+00:00"}],
+            )
+            self.write_record(
+                root, second, r"C:\Work\other", "Other",
+                {"codex": "22222222-2222-4222-8222-222222222222"},
+                [{"target": "codex", "task": "private second", "answer": "private answer",
+                  "at": "2027-01-01T02:00:00+00:00"}],
+            )
+            (root / "conversations" / "not-a-conversation").mkdir()
+            (root / "conversations" / "broken").mkdir()
+            (root / "conversations" / "broken" / "conversation.json").write_text("{", encoding="utf-8")
+
+            listing = bridge.conversation_info()["structuredContent"]
+            self.assertEqual(listing["total"], 2)
+            self.assertEqual([item["conversationId"] for item in listing["conversations"]], [first, second])
+            self.assertNotIn("private first", json.dumps(listing))
+
+            filtered = bridge.conversation_info(workspace="s2r+")["structuredContent"]
+            self.assertEqual(filtered["total"], 1)
+            self.assertEqual(filtered["workspaceFilter"], "s2r+")
+            self.assertEqual(filtered["conversations"][0]["conversationId"], first)
+
+            alias = bridge.conversation_info("SESSION-MAIN-S2R")["structuredContent"]
+            self.assertEqual(alias["conversationId"], first)
+            self.assertEqual(alias["matchedBy"], "nativeSessionId")
+            self.assertEqual(alias["matchedSession"],
+                             {"target": "deepseek-harness", "sessionId": "session-main-s2r"})
+
+            direct = bridge.conversation_info(first)["structuredContent"]
+            self.assertEqual(direct["matchedBy"], "conversationId")
+            self.assertEqual(direct["codexLink"], "codex://threads/" + codex_session)
+            self.assertEqual(direct["recentTurns"],
+                             [{"target": "codex", "at": "2027-01-02T02:00:00+00:00"}])
+
+            missing = bridge.conversation_info("session-never-linked")
+            self.assertTrue(missing["isError"])
+            self.assertIn("Conversation not found", missing["structuredContent"]["text"])
+            self.assertIn("omit conversation_id", missing["structuredContent"]["text"])
+            self.assertTrue(bridge.conversation_info(first, workspace="S2R+")["isError"])
