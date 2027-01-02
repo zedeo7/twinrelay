@@ -10,7 +10,7 @@
 - 多数据根：显式注册或注销数据根，`conversation_info` 支持 `scope=current|all` 和 `include_archived`；自定义 `TWINRELAY_DATA_HOME` 在创建联动或纳入会话时自动登记，不会扫描未授权目录。
 - 会话管理：支持修改标签、软归档/恢复；归档不删除文件或原生历史。`link_conversation` 可基于本机 Codex 会话元数据校验工作区和重复占用，将已有 Codex 原生会话纳入联动，默认不复制历史；DSH 原生会话纳入暂未开放，仍通过首轮联动创建。
 - 安装器支持 `-Component Both|Codex|Dsh`，并新增 `Install-TwinRelayCodex.ps1`、`Install-TwinRelayDsh.ps1` 两端独立安装入口；DSH 配置/健康状态通过 Doctor 工具查看，未新增需要宿主私有依赖的页面。
-- 工程保障：Windows GitHub Actions 矩阵测试、假 Codex CLI 夹具（成功、额度、登录、占用、沙箱、超时）、版本/双桥接一致性检查、可安装 ZIP 与 SHA256SUMS 打包脚本，以及 `v*` 标签发布工作流。
+- 工程保障：新增 Windows 本地 CI 入口 `scripts/ci.ps1`、假 Codex CLI 夹具（成功、额度、登录、占用、沙箱、超时）、版本/双桥接一致性检查，以及可安装 ZIP 与 SHA256SUMS 打包脚本。GitHub Actions 工作流文件保存在本地 `feature/ci-workflow` 分支，需令牌具备 `workflow` scope 后推送启用。
 
 # TwinRelay 1.6.1 / 双栖信使 1.6.1
 

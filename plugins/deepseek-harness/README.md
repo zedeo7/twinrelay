@@ -53,7 +53,7 @@ Redacted diagnostic logs are written to `%LOCALAPPDATA%\TwinRelay\logs\bridge.js
 
 ## Development
 
-From the repository root run `python -m unittest discover -s tests`, `node --test tests/test_dsh_plugin.mjs`, and `python scripts/package_release.py --output build/release`. Windows CI covers Python 3.9/3.11 and Node 22.
+From the repository root run `./scripts/ci.ps1` (or `python -m unittest discover -s tests`, `node --test tests/test_dsh_plugin.mjs`, and `python scripts/package_release.py --output build/release`). The local Windows CI runner executes the same Python, Node, installer, version, and packaging checks.
 
 ## License
 

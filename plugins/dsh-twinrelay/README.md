@@ -78,7 +78,7 @@ TwinRelay is local software. A delegated task and the context Codex reads may be
 
 The bundled bridge must match the Codex plugin's bridge byte-for-byte. After editing the Codex copy, copy it into this bundle before running tests.
 
-Run `python -m unittest discover -s tests`, `node --test tests/test_dsh_plugin.mjs`, and `python scripts/package_release.py --output build/release` from the repository root after changing this bundle. Windows CI runs the same checks on Python 3.9/3.11 and Node 22.
+Run `./scripts/ci.ps1` (or `python -m unittest discover -s tests`, `node --test tests/test_dsh_plugin.mjs`, and `python scripts/package_release.py --output build/release`) from the repository root after changing this bundle. The local Windows CI runner executes the same Python, Node, installer, version, and packaging checks.
 
 ## License
 
