@@ -146,11 +146,15 @@ function invokeBridge(settings, name, args, signal, timeoutMs, tempRoot) {
         .filter((block) => block?.type === 'text' && typeof block.text === 'string')
         .map((block) => block.text)
         .join('\n');
+      const data = asObject(parsed.structuredContent);
       if (parsed.isError) {
+        if (data.error && typeof data.error === 'object') {
+          finish(null, { text, data });
+          return;
+        }
         finish(new Error(text || 'TwinRelay task failed.'));
         return;
       }
-      const data = asObject(parsed.structuredContent);
       finish(null, { text, data: Object.keys(data).length ? data : { text } });
     });
   });
@@ -296,6 +300,14 @@ function makeTools(settings, ctx) {
             type: 'string',
             description: 'When listing, keep only linked workspaces containing this path text (case-insensitive).',
           },
+          scope: {
+            type: 'string', enum: ['current', 'all'],
+            description: 'Search only the active data root or every explicitly registered root. Defaults to current.',
+          },
+          include_archived: {
+            type: 'boolean',
+            description: 'Include archived links when listing. Defaults to false.',
+          },
         },
         additionalProperties: false,
       },
@@ -318,6 +330,68 @@ function makeTools(settings, ctx) {
         type: 'object', properties: {}, additionalProperties: false,
       },
       execute: execute('connection_status'),
+    },
+    {
+      ...common,
+      name: 'twinrelay_doctor',
+      description: 'Run a local TwinRelay health check covering Python, Codex discovery, DSH host, registered data '
+        + 'roots, desktop connector, and recent bridge failures. Does not call a model.',
+      parameters: {
+        type: 'object', properties: {}, additionalProperties: false,
+      },
+      execute: execute('doctor'),
+    },
+    {
+      ...common,
+      name: 'twinrelay_update_conversation',
+      description: 'Update a linked conversation label or archived flag without deleting files or native history. '
+        + 'Archived links are hidden from default listings but can still be continued.',
+      parameters: {
+        type: 'object',
+        properties: {
+          conversation_id: { type: 'string', format: 'uuid' },
+          label: { type: 'string', maxLength: 80, description: 'New label; an empty string clears it.' },
+          archived: { type: 'boolean' },
+          scope: { type: 'string', enum: ['current', 'all'] },
+        },
+        required: ['conversation_id'],
+        additionalProperties: false,
+      },
+      execute: execute('update_conversation'),
+    },
+    {
+      ...common,
+      name: 'twinrelay_link_conversation',
+      description: 'Adopt an existing native session into a new TwinRelay link without calling a model or copying '
+        + 'history. This release validates Codex local session metadata; DSH native-session adoption is not yet available.',
+      parameters: {
+        type: 'object',
+        properties: {
+          target: { type: 'string', enum: ['codex', 'deepseek-harness'] },
+          session_id: { type: 'string', minLength: 1, maxLength: 200 },
+          workspace: { type: 'string', description: 'Existing absolute workspace directory recorded by the native session.' },
+          label: { type: 'string', maxLength: 80 },
+        },
+        required: ['target', 'session_id', 'workspace'],
+        additionalProperties: false,
+      },
+      execute: execute('link_conversation'),
+    },
+    {
+      ...common,
+      name: 'twinrelay_register_data_root',
+      description: 'Explicitly register, relabel, or unregister a TwinRelay data root for scope=all lookups. '
+        + 'Unregistering never deletes conversation files.',
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'TwinRelay data home or its conversations directory. Defaults to the active root.' },
+          label: { type: 'string', maxLength: 80 },
+          remove: { type: 'boolean' },
+        },
+        additionalProperties: false,
+      },
+      execute: execute('register_data_root'),
     },
   ];
 }

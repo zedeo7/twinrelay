@@ -2,7 +2,7 @@
 
 # 双栖信使 · TwinRelay
 
-> **TwinRelay 1.6.0. 局域网与原生 DSH Web 可用；公网 HTTPS 尚未验证通过 / Public HTTPS validation is pending.**
+> **TwinRelay 1.7.0. 局域网与原生 DSH Web 可用；公网 HTTPS 尚未验证通过 / Public HTTPS validation is pending.**
 > 桌面侧栏和本机手机尺寸浏览器已经通过验证。用真实手机测试请看 [手机手把手教程](./PHONE-TEST.md)。
 > Native sidebars and local mobile-width testing passed. Follow the [phone test guide](./PHONE-TEST.md) to verify public access on a real phone.
 
@@ -19,6 +19,10 @@ Requires Windows x64, Python 3.9+, DSH 0.4.0-rc.2 or a compatible later 0.4 rele
 1. **下载 / Download.** 从 GitHub 下载 ZIP（或 [Releases](https://github.com/zedeo7/twinrelay/releases)），解压到长期保留的目录。 Download the ZIP from GitHub (or Releases) and extract it to a permanent directory.
 2. **退出 DSH 并一次安装两端 / Quit DSH and install both sides.** 先完全退出 DeepSeek Harness，再在解压目录运行 `./Install-TwinRelay.ps1`。脚本会安装 Codex 插件、写入本机 Python 路径（Codex 自动发现）、装入原生 DSH bundle，并接入 DSH 原生侧栏连接器；不会再写入旧版反向 MCP。 Quit DeepSeek Harness completely, then run the installer. It installs the Codex plugin, records the local Python path, auto-discovers Codex, adds the native DSH bundle, and enables the native sidebar connector without adding the legacy reverse MCP row.
 3. **启动并新开会话 / Start and open new sessions.** 重新启动 DSH，并新开一个 Codex 会话和一个 DSH 会话。DSH 工具没出现时重启一次 DSH。 Start DSH again, then open a new Codex session and a new DSH session; restart DSH once if its tools do not appear.
+
+两端也可以分别安装或升级：`./Install-TwinRelayCodex.ps1`（仅 Codex 插件）或 `./Install-TwinRelayDsh.ps1`（仅 DSH bundle 与侧栏连接器）；等价于主安装器的 `-Component Both|Codex|Dsh`。
+
+Install or upgrade either side independently with `./Install-TwinRelayCodex.ps1` (Codex plugin only) or `./Install-TwinRelayDsh.ps1` (DSH bundle and sidebar connector only); these wrap `Install-TwinRelay.ps1 -Component Both|Codex|Dsh`.
 
 DSH 安装在非默认目录时，在 DSH 的 **Plugins**（插件）页面点击 **Add plugin**（添加插件），选择解压目录下的 `plugins/dsh-twinrelay`，再运行 `./Install-TwinRelayDshDesktop.ps1 -SkipReverseMcp` 接入原生侧栏。若要让 DSH 保持运行，也可以这样安装，无需运行主安装器。
 
@@ -62,6 +66,10 @@ The Codex side exposes unprefixed MCP tool names. The native DSH bundle register
 | 查看联动工作区和会话编号，或列出并筛选联动会话 / Inspect a link, or list and filter linked conversations | `conversation_info` | `twinrelay_conversation_info` |
 | 联系模型前预览目标和限制 / Preview destination and limits without a model call | `preview_task` | `twinrelay_preview_task` |
 | 检查本地程序发现情况 / Check local executable discovery | `connection_status` | `twinrelay_connection_status` |
+| 运行本地健康检查 / Run local health diagnostics | `doctor` | `twinrelay_doctor` |
+| 修改联动标签或软归档 / Relabel or soft-archive a link | `update_conversation` | `twinrelay_update_conversation` |
+| 将已有 Codex 原生会话纳入联动 / Adopt an existing Codex native session | `link_conversation` | `twinrelay_link_conversation` |
+| 注册或注销数据根 / Register or unregister a data root | `register_data_root` | `twinrelay_register_data_root` |
 
 在 Codex 中说「用双栖信使，把 README 和安装脚本分开交给 DSH 审阅」。在 DSH 中直接说「让 Codex 审阅 README 和安装脚本，分别给出意见」；也可以明确要求「让 Codex 和另一路 DSH 各做一遍，列出分歧」。
 
@@ -69,13 +77,45 @@ In Codex, ask TwinRelay to send separate README and installer reviews to DSH. In
 
 ## DSH 插件 · DSH bundle
 
-原生插件位于 `plugins/dsh-twinrelay`，是自包含的 DSH bundle。它通过 `index.js` 注册七项工具，复用随包提供的本地桥接脚本；不需要再手工添加 MCP 服务器。`engines.dsh` 声明兼容 DSH `^0.4.0-rc.2`。
+原生插件位于 `plugins/dsh-twinrelay`，是自包含的 DSH bundle。它通过 `index.js` 注册十一项工具，复用随包提供的本地桥接脚本；不需要再手工添加 MCP 服务器。`engines.dsh` 声明兼容 DSH `^0.4.0-rc.2`。
 
-The native bundle lives in `plugins/dsh-twinrelay` and is self-contained. `index.js` registers all seven tools over the bundled local bridge, so no manual MCP server is required. `engines.dsh` declares compatibility with DSH `^0.4.0-rc.2`.
+The native bundle lives in `plugins/dsh-twinrelay` and is self-contained. `index.js` registers all eleven tools over the bundled local bridge, so no manual MCP server is required. `engines.dsh` declares compatibility with DSH `^0.4.0-rc.2`.
 
 安装器只把本机 Python 路径和超时写入 `plugins/dsh-twinrelay/twinrelay.local.json`，不固定 Codex 版本路径。桥接每次调用按以下顺序解析 `codex.exe`：仍存在的 `codex` 配置或 `DSH_BRIDGE_CODEX`、`PATH`、Codex Desktop 的 `bin` 目录下最新的可用版本。失效的旧配置会被跳过，并在连接状态中标记出来。也可在 DSH 插件配置中覆盖 `python`、`codex` 和 `toolTimeoutMs`。工具超时默认 115 秒，每项任务最多 100 秒。修改本地 JSON 后，在 **Plugins** 中禁用再启用 **TwinRelay bridge**（或重启 DSH）以重新加载。
 
 The installer records only the local Python path and timeout in `plugins/dsh-twinrelay/twinrelay.local.json`; it does not pin a versioned Codex executable. On every call the bridge resolves `codex.exe` in this order: a still-existing configured `codex` path or `DSH_BRIDGE_CODEX`, `PATH`, then the newest existing `codex.exe` under Codex Desktop's `bin` directory. A stale pin is skipped and reported by connection status. You can also override `python`, `codex`, and `toolTimeoutMs` in the plugin row config. The bridge deadline defaults to 115 seconds; each task has a 100-second limit. After editing the local JSON, disable and re-enable **TwinRelay bridge** in **Plugins** (or restart DSH) to reload.
+
+DSH 的配置/健康界面仍优先保持低风险：本轮通过 `twinrelay_doctor` 提供完整本地检查，不引入需要宿主私有依赖的客户端页面；配置继续使用插件行或 `twinrelay.local.json`，修改后重载插件即可。
+
+DSH configuration and health stay low-risk in this release: `twinrelay_doctor` supplies the full local check without a client page that would depend on host-private packages. Configuration still uses the plugin row or `twinrelay.local.json`; reload the plugin after editing it.
+
+## 健康检查、日志与数据根 · Health, logs and data roots
+
+- `doctor` / `twinrelay_doctor` 不调用模型，只检查 Python、Codex 发现链与失效配置、DSH 宿主、已注册数据根、损坏记录、缺失工作区、重复原生会话 ID、DSH 桌面连接器和最近失败。返回每项 `pass|warn|fail|info` 与修复建议。
+- Codex 派单失败在 `structuredContent.error` 中返回 `code`、`retryable`、可用的 `retryHint` 和脱敏 `detail`。常见代码包括 `codex_missing`、`codex_usage_limit`、`codex_auth`、`thread_busy`、`sandbox_denied`、`network_error` 和 `timeout`。不会为了分类而自动重试模型请求。
+- 诊断日志位于 `%LOCALAPPDATA%\TwinRelay\logs\bridge.jsonl`（可用 `TWINRELAY_STATE_HOME` 改根目录），自动轮转。默认只记工具名、耗时、结果、可选会话 ID 和错误码，不记录任务、回答、标签或工作区；设置 `TWINRELAY_DISABLE_LOG=1` 可关闭。
+- 数据根登记文件位于 `%LOCALAPPDATA%\TwinRelay\data-roots.json`。用 `register_data_root` 显式登记数据主目录或 `conversations` 目录；`conversation_info(scope="all")` 只读取当前根和已登记根，不扫描任意目录。注销只移除登记，不删除文件。
+- 自定义 `TWINRELAY_DATA_HOME` 在新建联动或纳入已有会话时自动登记；只读列表不会偷偷写登记文件。
+
+`doctor` / `twinrelay_doctor` checks Python, Codex discovery and stale pins, the DSH host, registered data roots, malformed records, missing workspaces, duplicate native session IDs, the desktop connector, and recent failures without calling a model. Each check returns `pass|warn|fail|info`.
+
+Codex failures expose structured `error.code`, `retryable`, an optional `retryHint`, and a redacted `detail` in `structuredContent.error`. Common codes include `codex_missing`, `codex_usage_limit`, `codex_auth`, `thread_busy`, `sandbox_denied`, `network_error`, and `timeout`. TwinRelay never retries a model request merely to classify it.
+
+Redacted diagnostics are appended to `%LOCALAPPDATA%\TwinRelay\logs\bridge.jsonl` (root configurable with `TWINRELAY_STATE_HOME`) and rotate automatically. Records contain the tool, duration, outcome, optional conversation ID, and error code, never prompts, answers, labels, or workspaces. Set `TWINRELAY_DISABLE_LOG=1` to disable logging.
+
+Explicit roots are stored in `%LOCALAPPDATA%\TwinRelay\data-roots.json`. `register_data_root` accepts a TwinRelay data home or its `conversations` directory; `conversation_info(scope="all")` reads only the current root and registered roots. Unregistering never deletes files. A custom `TWINRELAY_DATA_HOME` is auto-registered only when a link is created or adopted, not by read-only listings.
+
+## 会话管理与已有会话纳入 · Conversation management and adoption
+
+- `update_conversation` 接受 `conversation_id`、可选 `label` 与 `archived`；设置 `archived=true` 后默认列表隐藏它，但文件和原生历史保留，仍可用联动 ID 继续会话。`label=""` 可清空标签。
+- `link_conversation` 支持 `target="codex"`、`session_id`、已存在绝对 `workspace` 和可选 `label`。它读取本机 Codex 会话 JSONL 的首条 `session_meta`（`CODEX_HOME` 或 `~/.codex/sessions`）校验会话 ID 与工作区，再检查是否已纳入其他联动；新记录默认不导入历史轮次。`target="deepseek-harness"` 当前会明确返回 `unsupported_target`，DSH 原生会话通过首轮 `relay_message` 创建。
+- 多根查询与单根操作都使用明确 `scope`：`current` 是默认值，`all` 只包含当前根与登记根；同一 ID 在多个根重复时会返回 `conversation_ambiguous`，不会随意挑选。
+
+`update_conversation` accepts `conversation_id` plus optional `label` and `archived`. Archiving hides a link from default listings while keeping every file and native history; archived links remain continuable. An empty label clears it.
+
+`link_conversation` accepts `target="codex"`, a native `session_id`, an existing absolute `workspace`, and an optional `label`. It validates the ID and workspace using the first `session_meta` record in local Codex session JSONL under `CODEX_HOME` or `~/.codex/sessions`, rejects duplicates, and creates a link with no history copied. `target="deepseek-harness"` currently returns `unsupported_target`; DSH sessions continue to be created by the first `relay_message` turn.
+
+Both multi-root queries and single-root actions use an explicit scope. `current` is the default; `all` covers only the current and registered roots. A duplicate ID across roots returns `conversation_ambiguous` instead of selecting arbitrarily.
 
 ## 联动会话 · Linked conversations
 
@@ -87,7 +127,7 @@ Use `relay_message` for multi-turn collaboration, or `twinrelay_relay_message` f
 
 For example, ask Codex to start a linked conversation and have DSH draft a test plan. In DSH, use the same link ID to get a Codex review. Back in Codex, reuse the ID to ask DSH for revisions. The default target is the other agent.
 
-- `conversation_info`（DSH 原生端为 `twinrelay_conversation_info`）在本机查看联动目录、两个原生会话 ID 和轮次，无需调用模型。它接受联动 UUID，也接受联动记录里保存的 Codex 或 DSH 原生会话 ID；省略 `conversation_id` 会列出全部联动会话，可用 `workspace` 片段筛选。普通主会话如果没有登记为联动记录，会返回带说明的“Conversation not found”，不会冒充联动会话。 `conversation_info` (or `twinrelay_conversation_info`) shows the workspace, native session IDs and turn count locally. It accepts a TwinRelay UUID or a native Codex/DSH session ID stored in a link; omit `conversation_id` to list all links and optionally filter by a `workspace` substring. A standalone main session that was never linked returns an explanatory “Conversation not found” instead of being treated as a link.
+- `conversation_info`（DSH 原生端为 `twinrelay_conversation_info`）在本机查看联动元数据，无需调用模型。它接受联动 UUID、也可接受联动记录里的原生会话 ID；省略 `conversation_id` 会用 `scope` 参数列出当前根（默认）或所有已登记根的联动会话，并支持 `workspace` 片段筛选与 `include_archived`。普通主会话未登记时返回带说明的 `conversation_not_found`，不会冒充联动会话。 `conversation_info` (or `twinrelay_conversation_info`) reads link metadata locally without a model call. It accepts a TwinRelay UUID or a native session ID stored in a link; omitting `conversation_id` lists links under `scope` (`current` by default or `all` registered roots), with optional `workspace` substring filtering and `include_archived`. A standalone native session returns an explanatory `conversation_not_found` instead of being treated as a link.
 - 两端使用同一个目录。每轮只交接上次接收之后最多三条对端的任务和答复片段，已有的本端上下文由原生会话保留。 Both agents use the same directory. Each turn sends up to three bounded request-and-answer excerpts from the other agent since the target last participated; the target retains its own history natively.
 - 联动记录默认在 `%LOCALAPPDATA%\TwinRelay\conversations`，可用 `TWINRELAY_DATA_HOME` 自定义根目录。两边须指向同一位置。原生会话由各自的 CLI 持久化。启用下面的原生侧栏连接后，Pocket 会同步已联动聊天里完成的文本问答。 Relay records default to `%LOCALAPPDATA%\TwinRelay\conversations`. Set the same `TWINRELAY_DATA_HOME` on both sides to override the root. Each CLI persists its native session. With native integration enabled, Pocket mirrors completed text turns only from linked desktop chats.
 - 任务以只读权限运行。交接片段可能发给另一侧的模型服务，只为可跨服务共享的内容使用联动会话。 Tasks run read-only. Handoff excerpts may be sent to the other provider, so use a link only for material you intend to share across providers.
@@ -242,11 +282,13 @@ TwinRelay is provided under the **NANCL 2.0 — Noncommercial Attribution and No
 
 ```powershell
 python -m unittest discover -s tests
+python scripts/package_release.py --output build/release
 node --test tests/test_dsh_desktop.mjs tests/test_dsh_plugin.mjs tests/test_pocket_reader.mjs
-node --test tests/test_dsh_plugin.mjs
 ```
 
-测试覆盖桥接协议、递归保护、批量与对照错误、联动会话、Pocket、原生侧栏连接、DSH bundle 清单，以及原生工具注册和预览。The tests cover the bridge protocol, recursion guard, batch and comparison failures, linked conversations, Pocket, the native sidebar connector, DSH bundle metadata, and native tool registration and preview.
+测试覆盖桥接协议、递归保护、批量与对照错误、联动会话、Pocket、原生侧栏连接、DSH bundle 清单、Doctor、结构化错误、脱敏日志、多数据根、会话管理、Codex 原生会话纳入、假 Codex CLI 集成，以及发布 ZIP 校验。The tests cover the bridge protocol, recursion guard, batch and comparison failures, linked conversations, Pocket, the native sidebar connector, DSH bundle metadata, Doctor, structured errors, redacted logs, multi-root data, conversation management, Codex native-session adoption, fake Codex CLI integration, and release archive validation.
+
+CI 位于 `.github/workflows/ci.yml`，在 Windows 上使用 Python 3.9/3.11 与 Node 22 运行测试、安装器语法检查和发布包构建；`v*` 标签由 `.github/workflows/release.yml` 校验版本并发布 ZIP 与 `SHA256SUMS.txt`。GitHub Actions runs the Windows matrix, installer syntax checks, and release packaging in `.github/workflows/ci.yml`; tags matching `v*` are verified and published as ZIP plus `SHA256SUMS.txt` by `.github/workflows/release.yml`.
 
 提交 GitHub Issue 时，请附 Windows、Python、Codex、DSH 版本和可公开的错误信息。请勿附任务正文、凭据或私有目录内容。
 

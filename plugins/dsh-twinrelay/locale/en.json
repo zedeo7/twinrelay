@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "TwinRelay bridge",
-    "description": "Adds native tools for read-only Codex delegation, parallel batches, two-model comparison, linked conversations, task preview, and connection status. Codex tasks may send context to OpenAI and use your Codex allowance. After installation, ask in a new session to have Codex review something."
+    "description": "Adds eleven native tools for read-only Codex delegation, parallel batches, two-model comparison, linked conversations, task preview, connection and health diagnostics, multi-root data lookup, label/archive management, and adoption of existing Codex sessions. Codex tasks may send context to OpenAI and use your Codex allowance. After installation, ask in a new session to have Codex review something."
   }
 }

@@ -92,6 +92,7 @@ class RelayTests(unittest.TestCase):
         tools = bridge.respond({"method": "tools/list"})["tools"]
         self.assertTrue({
             "preview_task", "compare_answers", "relay_message", "conversation_info",
+            "doctor", "update_conversation", "link_conversation", "register_data_root",
         } <= {tool["name"] for tool in tools})
 
     def test_single_call_json_roundtrip_does_not_return_prompt(self):

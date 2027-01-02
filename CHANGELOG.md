@@ -2,6 +2,16 @@
 
 - Relicensed TwinRelay under NANCL 2.0 — Noncommercial Attribution and No-Claude License (revised 2027-01-02). Added the root LICENSE.md, copies in both plugin directories, a README license section, and a license section in the DSH bundle README.
 
+# TwinRelay 1.7.0 / 双栖信使 1.7.0
+
+- 双端统一新增 11 项工具：`doctor`、`update_conversation`、`link_conversation`、`register_data_root`；DSH 原生端对应 `twinrelay_*`，Codex MCP 端使用无前缀名称，共用同一份桥接实现。
+- `doctor` 检查 Python、Codex 自动发现与失效配置、DSH 宿主、注册数据根、损坏记录、缺失工作区、重复原生会话、桌面连接器和最近失败；不调用模型，不返回任务或回答正文。
+- Codex 派单错误现在包含结构化 `error.code`、`retryable` 和可用的 `retryHint`，错误详情会过滤任务/会话预览行。桥接新增脱敏、轮转的本地诊断日志 `bridge.jsonl`，可用 `TWINRELAY_DISABLE_LOG=1` 关闭。
+- 多数据根：显式注册或注销数据根，`conversation_info` 支持 `scope=current|all` 和 `include_archived`；自定义 `TWINRELAY_DATA_HOME` 在创建联动或纳入会话时自动登记，不会扫描未授权目录。
+- 会话管理：支持修改标签、软归档/恢复；归档不删除文件或原生历史。`link_conversation` 可基于本机 Codex 会话元数据校验工作区和重复占用，将已有 Codex 原生会话纳入联动，默认不复制历史；DSH 原生会话纳入暂未开放，仍通过首轮联动创建。
+- 安装器支持 `-Component Both|Codex|Dsh`，并新增 `Install-TwinRelayCodex.ps1`、`Install-TwinRelayDsh.ps1` 两端独立安装入口；DSH 配置/健康状态通过 Doctor 工具查看，未新增需要宿主私有依赖的页面。
+- 工程保障：Windows GitHub Actions 矩阵测试、假 Codex CLI 夹具（成功、额度、登录、占用、沙箱、超时）、版本/双桥接一致性检查、可安装 ZIP 与 SHA256SUMS 打包脚本，以及 `v*` 标签发布工作流。
+
 # TwinRelay 1.6.1 / 双栖信使 1.6.1
 
 - Codex 路径自动发现：失效的 `DSH_BRIDGE_CODEX` / `twinrelay.local.json` 路径不再阻断派单，会回退到 `PATH` 和 Codex Desktop 最新的版本目录。连接状态会报告实际采用的可执行文件、来源、失效配置和候选版本。

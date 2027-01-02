@@ -1,6 +1,6 @@
 {
   "name": "twinrelay-dsh",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "private": true,
   "description": "Native DeepSeek Harness tools for two-way, read-only task delegation with Codex.",
   "type": "module",
@@ -17,6 +17,7 @@
     "server",
     "locale/*.json",
     "README.md",
+    "LICENSE.md",
     "icon.svg",
     "twinrelay.local.json",
     "twinrelay.local.example.json"

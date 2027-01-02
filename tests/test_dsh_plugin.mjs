@@ -6,7 +6,7 @@ import test from 'node:test';
 
 import { apply } from '../plugins/dsh-twinrelay/index.js';
 
-function loadTools() {
+function loadTools(config = {}) {
   const tools = new Map();
   const disposers = [];
   apply({
@@ -22,6 +22,7 @@ function loadTools() {
     },
   }, {
     python: process.env.TWINRELAY_TEST_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'),
+    ...config,
   });
   return { tools, disposers };
 }
@@ -30,19 +31,23 @@ function childProcessBlocked(error) {
   return /EPERM/.test(String(error?.message ?? error));
 }
 
-test('registers seven uniquely named tools with schemas and cleanup', () => {
+test('registers eleven uniquely named tools with schemas and cleanup', () => {
   const { tools, disposers } = loadTools();
   const names = [...tools.keys()].sort();
   assert.deepEqual(names, [
     'twinrelay_compare_answers',
     'twinrelay_connection_status',
     'twinrelay_conversation_info',
+    'twinrelay_doctor',
+    'twinrelay_link_conversation',
     'twinrelay_preview_task',
+    'twinrelay_register_data_root',
     'twinrelay_relay_message',
     'twinrelay_run_batch',
     'twinrelay_run_task',
+    'twinrelay_update_conversation',
   ]);
-  assert.equal(disposers.length, 7);
+  assert.equal(disposers.length, 11);
   for (const tool of tools.values()) {
     assert.equal(typeof tool.description, 'string');
     assert.equal(tool.parameters.type, 'object');
@@ -57,6 +62,12 @@ test('registers seven uniquely named tools with schemas and cleanup', () => {
   assert.equal(conversation.required, undefined);
   assert.ok(conversation.properties.conversation_id);
   assert.ok(conversation.properties.workspace);
+  assert.deepEqual(conversation.properties.scope.enum, ['current', 'all']);
+  assert.equal(tools.get('twinrelay_doctor').parameters.additionalProperties, false);
+  assert.deepEqual(tools.get('twinrelay_link_conversation').parameters.required,
+    ['target', 'session_id', 'workspace']);
+  assert.deepEqual(tools.get('twinrelay_update_conversation').parameters.required, ['conversation_id']);
+  assert.ok(tools.get('twinrelay_register_data_root').parameters.properties.remove);
   for (const dispose of disposers) dispose();
   assert.equal(tools.size, 0);
 });
@@ -139,10 +150,24 @@ test('conversation info can list links and resolve a stored native session ID', 
     );
     assert.equal(alias.data.conversationId, id);
     assert.equal(alias.data.matchedBy, 'nativeSessionId');
-    await assert.rejects(
-      tools.get('twinrelay_conversation_info').execute({ conversation_id: 'session-main' }, { signal }),
-      /Conversation not found.*omit conversation_id/,
+    const updated = await tools.get('twinrelay_update_conversation').execute(
+      { conversation_id: id, label: 'updated link', archived: true }, { signal },
     );
+    assert.equal(updated.data.label, 'updated link');
+    assert.equal(updated.data.archived, true);
+    const hidden = await tools.get('twinrelay_conversation_info').execute({}, { signal });
+    assert.equal(hidden.data.total, 0);
+    const shown = await tools.get('twinrelay_conversation_info').execute({ include_archived: true }, { signal });
+    assert.equal(shown.data.total, 1);
+    const doctor = await tools.get('twinrelay_doctor').execute({}, { signal });
+    assert.ok(Array.isArray(doctor.data.checks));
+    assert.ok(doctor.data.checks.some((check) => check.id === 'python'));
+    const missing = await tools.get('twinrelay_conversation_info').execute(
+      { conversation_id: 'session-main' }, { signal },
+    );
+    assert.equal(missing.data.ok, false);
+    assert.equal(missing.data.error.code, 'conversation_not_found');
+    assert.match(missing.text, /Conversation not found.*omit conversation_id/);
   } catch (error) {
     if (childProcessBlocked(error)) {
       t.skip('This sandbox blocks Node child processes with piped stdio.');
@@ -152,6 +177,50 @@ test('conversation info can list links and resolve a stored native session ID', 
   } finally {
     if (previous === undefined) delete process.env.TWINRELAY_DATA_HOME;
     else process.env.TWINRELAY_DATA_HOME = previous;
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('native Codex delegation reaches the fake CLI and surfaces structured errors', async (t) => {
+  if (process.platform !== 'win32') {
+    t.skip('The deterministic fake Codex executable is a Windows command wrapper.');
+    return;
+  }
+  const root = mkdtempSync(join(tmpdir(), 'twinrelay-fake-codex-'));
+  const names = [
+    'TWINRELAY_DATA_HOME', 'TWINRELAY_STATE_HOME', 'FAKE_CODEX_MODE', 'TWINRELAY_TEST_PYTHON',
+    'DSH_CODEX_DELEGATED',
+  ];
+  const previous = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  process.env.TWINRELAY_DATA_HOME = join(root, 'data');
+  process.env.TWINRELAY_STATE_HOME = join(root, 'state');
+  process.env.TWINRELAY_TEST_PYTHON = process.env.TWINRELAY_TEST_PYTHON || 'python';
+  delete process.env.DSH_CODEX_DELEGATED;
+  process.env.FAKE_CODEX_MODE = 'success';
+  try {
+    const fake = join(process.cwd(), 'tests', 'fake_codex.cmd');
+    const { tools } = loadTools({ codex: fake });
+    const signal = new AbortController().signal;
+    const ok = await tools.get('twinrelay_run_task').execute({ task: 'hello' }, { signal });
+    assert.match(ok.text, /FAKE_CODEX_OK/);
+    process.env.FAKE_CODEX_MODE = 'usage_limit';
+    const failed = await tools.get('twinrelay_run_task').execute({ task: 'secret prompt 123' }, { signal });
+    assert.equal(failed.data.ok, false);
+    assert.equal(failed.data.error.code, 'codex_usage_limit');
+    assert.equal(failed.data.error.retryable, true);
+    assert.match(failed.data.error.retryHint, /6:55/);
+    assert.doesNotMatch(failed.text, /secret prompt 123/);
+  } catch (error) {
+    if (childProcessBlocked(error)) {
+      t.skip('This sandbox blocks Node child processes with piped stdio.');
+      return;
+    }
+    throw error;
+  } finally {
+    for (const name of names) {
+      if (previous[name] === undefined) delete process.env[name];
+      else process.env[name] = previous[name];
+    }
     rmSync(root, { recursive: true, force: true });
   }
 });

@@ -2,6 +2,8 @@ __pycache__/
 *.py[cod]
 .env
 .credentials.yaml
+build/
+release/
 
 # Local TwinRelay state and connector credentials
 conversations/

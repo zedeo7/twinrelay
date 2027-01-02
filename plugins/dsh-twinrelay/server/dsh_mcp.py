@@ -48,7 +48,7 @@ TIMEOUT = 100
 ANSWER_LIMIT = 24000
 CODEX_RELAY_MARKER = "[TwinRelay linked message]"
 CODEX_RELAY_PREFIX = CODEX_RELAY_MARKER + "\n\n"
-VERSION = "1.6.1"
+VERSION = "1.7.0"
 PROTOCOLS = {"2025-03-26", "2025-06-18", "2025-11-25"}
 STATUS = {
     "name": "connection_status",
@@ -115,10 +115,72 @@ CONVERSATION = {
         "properties": {
             "conversation_id": {"type": "string", "minLength": 1},
             "workspace": {"type": "string"},
+            "scope": {"type": "string", "enum": ["current", "all"],
+                      "description": "Search the active data root or every registered root. Defaults to current."},
+            "include_archived": {"type": "boolean",
+                                 "description": "Include archived links when listing. Defaults to false."},
         },
         "additionalProperties": False,
     },
     "annotations": {"readOnlyHint": True, "openWorldHint": False},
+}
+
+DOCTOR = {
+    "name": "doctor",
+    "description": ("Run a local TwinRelay health check covering Python, Codex discovery, DSH host, "
+                    "registered data roots, desktop connector, and recent bridge failures. Never calls a model."),
+    "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    "annotations": {"readOnlyHint": True, "openWorldHint": False},
+}
+UPDATE_CONVERSATION = {
+    "name": "update_conversation",
+    "description": ("Change a linked conversation's label or archived flag without deleting files or native "
+                    "history. Archived links are hidden from default listings but can still be continued."),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "conversation_id": {"type": "string", "format": "uuid"},
+            "label": {"type": "string", "maxLength": 80},
+            "archived": {"type": "boolean"},
+            "scope": {"type": "string", "enum": ["current", "all"]},
+        },
+        "required": ["conversation_id"],
+        "additionalProperties": False,
+    },
+    "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False},
+}
+LINK_CONVERSATION = {
+    "name": "link_conversation",
+    "description": ("Adopt an existing native session into a new TwinRelay link without calling a model or copying "
+                    "history. This release validates Codex Desktop/CLI sessions from local session metadata; DSH "
+                    "native-session adoption is not yet available."),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "target": {"type": "string", "enum": ["codex", "deepseek-harness"]},
+            "session_id": {"type": "string", "minLength": 1, "maxLength": 200},
+            "workspace": {"type": "string"},
+            "label": {"type": "string", "maxLength": 80},
+        },
+        "required": ["target", "session_id", "workspace"],
+        "additionalProperties": False,
+    },
+    "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False},
+}
+REGISTER_DATA_ROOT = {
+    "name": "register_data_root",
+    "description": ("Explicitly register, relabel, or unregister a TwinRelay data root for scope=all lookups. "
+                    "Unregistering never deletes conversation files."),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "path": {"type": "string", "description": "TwinRelay data home or its conversations directory."},
+            "label": {"type": "string", "maxLength": 80},
+            "remove": {"type": "boolean"},
+        },
+        "additionalProperties": False,
+    },
+    "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False},
 }
 
 
@@ -132,6 +194,19 @@ def result(message, error=False, structured=None):
         "structuredContent": payload,
         "isError": error,
     }
+
+
+def error_payload(code, message, retryable=False, retry_hint=None, detail=None):
+    error = {"code": code, "message": message, "retryable": bool(retryable)}
+    if retry_hint:
+        error["retryHint"] = retry_hint
+    if detail:
+        error["detail"] = detail
+    return {"ok": False, "text": message, "error": error}
+
+
+def error_result(code, message, *, retryable=False, retry_hint=None, detail=None):
+    return result(message, True, structured=error_payload(code, message, retryable, retry_hint, detail))
 
 
 def codex_discovery():
@@ -343,13 +418,39 @@ def command_error_detail(stderr, limit=800):
     return " | ".join(line[:300] for line in lines)[-limit:]
 
 
+def classify_codex_failure(stderr):
+    lower = (stderr or "").lower()
+    if "already has an active writer" in lower:
+        return "thread_busy", True
+    if any(marker in lower for marker in ("usage limit", "quota exceeded", "insufficient credits", "too many requests")):
+        return "codex_usage_limit", True
+    if any(marker in lower for marker in (
+        "not logged in", "login required", "unauthorized", "authentication", "invalid api key",
+    )):
+        return "codex_auth", False
+    if any(marker in lower for marker in (
+        "access is denied", "permission denied", "operation not permitted", "os error 5",
+    )):
+        return "sandbox_denied", False
+    if any(marker in lower for marker in (
+        "connection refused", "network error", "dns", "timed out", "timeout", "unreachable",
+    )):
+        return "network_error", True
+    return "codex_failed", False
+
+
+def codex_retry_hint(stderr):
+    match = re.search(r"try again at ([^.\r\n]+)", stderr or "", re.IGNORECASE)
+    return match.group(1).strip()[:80] if match else None
+
+
 def run_codex(task, cwd, *, persistent=False, session_id=None):
     executable = codex_executable()
     if not executable:
-        return result(
+        return error_result(
+            "codex_missing",
             "Codex CLI executable was not found. Install or update Codex Desktop, put codex.exe on PATH, "
             "or set the codex path in twinrelay.local.json or DSH_BRIDGE_CODEX.",
-            True,
         )
     try:
         with TemporaryDirectory(prefix="dsh-codex-", dir=temporary_root()) as directory:
@@ -379,36 +480,212 @@ def run_codex(task, cwd, *, persistent=False, session_id=None):
             )
             if run.returncode or not output.is_file():
                 if "already has an active writer" in run.stderr:
-                    return result("Codex Desktop is holding this thread open. Continue in Codex Desktop "
-                                  "or release the thread there before sending from Pocket.", True)
+                    return error_result(
+                        "thread_busy",
+                        "Codex Desktop is holding this thread open. Continue in Codex Desktop "
+                        "or release the thread there before sending from Pocket.",
+                        retryable=True,
+                    )
                 detail = command_error_detail(run.stderr)
+                code, retryable = classify_codex_failure(run.stderr)
                 message = (f"Codex CLI failed (exit {run.returncode}). "
                            "Check Codex login, connectivity, and local sandbox access.")
                 if detail:
                     message += " Detail: " + detail
-                return result(message, True)
+                return error_result(
+                    code, message, retryable=retryable,
+                    retry_hint=codex_retry_hint(run.stderr) if code == "codex_usage_limit" else None,
+                    detail=detail or None,
+                )
             answer = output.read_text(encoding="utf-8").strip()
             if not persistent:
                 return result(answer)
             thread_id = next((event.get("thread_id") for event in events(run.stdout)
                               if event.get("type") == "thread.started"), session_id)
             if not isinstance(thread_id, str):
-                return result("Codex completed without a resumable thread ID.", True)
+                return error_result("codex_failed", "Codex completed without a resumable thread ID.")
             return native_result(answer, thread_id)
     except subprocess.TimeoutExpired:
-        return result(f"Codex timed out after {TIMEOUT} seconds.", True)
+        return error_result("timeout", f"Codex timed out after {TIMEOUT} seconds.", retryable=True)
     except OSError as error:
-        return result(f"Could not launch Codex CLI or read its final response: {error}", True)
+        return error_result("codex_launch_failed",
+                            f"Could not launch Codex CLI or read its final response: {error}")
+
+
+def default_data_home():
+    if os.name == "nt":
+        local = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    else:
+        local = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+    return local / "TwinRelay"
+
+
+def default_data_root():
+    return default_data_home() / "conversations"
 
 
 def data_root():
-    local = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
-    return Path(os.environ.get("TWINRELAY_DATA_HOME") or local / "TwinRelay") / "conversations"
+    return Path(os.environ.get("TWINRELAY_DATA_HOME") or default_data_home()) / "conversations"
 
 
-def dsh_desktop_endpoint():
+def state_home():
+    return Path(os.environ.get("TWINRELAY_STATE_HOME") or default_data_home())
+
+
+def registry_path():
+    return state_home() / "data-roots.json"
+
+
+def log_path():
+    return state_home() / "logs" / "bridge.jsonl"
+
+
+def path_key(path):
     try:
-        info = json.loads((data_root().parent / "dsh-desktop.json").read_text(encoding="utf-8"))
+        return os.path.normcase(str(Path(path).resolve()))
+    except OSError:
+        return os.path.normcase(os.path.abspath(str(path)))
+
+
+def normalize_data_root(value, *, must_exist=False):
+    path = Path(value).expanduser()
+    if not path.is_absolute():
+        raise ValueError("Data root must be an absolute path.")
+    resolved = path.resolve()
+    candidate = resolved if resolved.name.casefold() == "conversations" else resolved / "conversations"
+    if must_exist:
+        if not resolved.is_dir():
+            raise ValueError("Data root directory does not exist.")
+        if not candidate.is_dir():
+            raise ValueError("Data root must contain a conversations directory.")
+    return candidate
+
+
+def load_registry():
+    entries, errors = [], []
+    path = registry_path()
+    if not path.is_file():
+        return entries, errors
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return entries, ["data-roots.json could not be read as JSON"]
+    if not isinstance(payload, dict) or not isinstance(payload.get("roots"), list):
+        return entries, ["data-roots.json has no roots list"]
+    seen = set()
+    for item in payload["roots"]:
+        if not isinstance(item, dict) or not isinstance(item.get("path"), str):
+            errors.append("Ignored a malformed registered root")
+            continue
+        try:
+            root = normalize_data_root(item["path"])
+        except (OSError, ValueError):
+            errors.append("Ignored an invalid registered root path")
+            continue
+        key = path_key(root)
+        if key in seen:
+            continue
+        seen.add(key)
+        label = item.get("label") if isinstance(item.get("label"), str) else None
+        entries.append({"path": str(root), "label": label,
+                        "registeredAt": item.get("registeredAt") if isinstance(item.get("registeredAt"), str) else None})
+    return entries, errors
+
+
+def save_registry(entries):
+    path = registry_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    staged = path.with_name(path.name + ".tmp")
+    payload = {"schemaVersion": 1, "roots": entries}
+    staged.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    staged.replace(path)
+
+
+def select_roots(scope="current"):
+    if scope not in ("current", "all"):
+        raise ValueError("scope must be current or all")
+    current = data_root()
+    current_key = path_key(current)
+    entries = [{"path": str(current), "label": "current", "key": current_key, "current": True}]
+    if scope == "all":
+        registered, _ = load_registry()
+        for item in registered:
+            key = path_key(item["path"])
+            if key == current_key:
+                if item.get("label"):
+                    entries[0]["label"] = item["label"]
+                continue
+            entries.append({"path": item["path"], "label": item.get("label"), "key": key, "current": False})
+    return entries
+
+
+MAX_LOG_BYTES = 2 * 1024 * 1024
+LOG_BACKUPS = 3
+
+
+def log_event(tool, arguments, answer, elapsed):
+    if os.environ.get("TWINRELAY_DISABLE_LOG") == "1":
+        return
+    try:
+        record = {
+            "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "tool": str(tool)[:60],
+            "outcome": "error" if isinstance(answer, dict) and answer.get("isError") else "ok",
+            "durationMs": round(elapsed * 1000),
+        }
+        target = arguments.get("target") if isinstance(arguments, dict) else None
+        if isinstance(target, str):
+            record["target"] = target[:32]
+        if isinstance(arguments, dict):
+            conversation_id = arguments.get("conversation_id")
+            if isinstance(conversation_id, str):
+                try:
+                    record["conversationId"] = str(UUID(conversation_id))
+                except ValueError:
+                    pass
+            if tool == "run_batch" and isinstance(arguments.get("tasks"), list):
+                record["taskCount"] = len(arguments["tasks"])
+        structured = answer.get("structuredContent") if isinstance(answer, dict) else None
+        error = structured.get("error") if isinstance(structured, dict) else None
+        if isinstance(error, dict) and isinstance(error.get("code"), str):
+            record["errorCode"] = error["code"][:60]
+        path = log_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            if path.is_file() and path.stat().st_size >= MAX_LOG_BYTES:
+                for index in range(LOG_BACKUPS, 0, -1):
+                    source = path if index == 1 else path.with_name(path.name + "." + str(index - 1))
+                    destination = path.with_name(path.name + "." + str(index))
+                    if source.is_file():
+                        source.replace(destination)
+        except OSError:
+            pass
+        with path.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(record, ensure_ascii=True) + "\n")
+    except (OSError, ValueError, TypeError):
+        pass
+
+
+def recent_failures(limit=5):
+    try:
+        lines = log_path().read_text(encoding="utf-8", errors="replace").splitlines()[-250:]
+    except OSError:
+        return []
+    failures = []
+    for line in lines:
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(entry, dict) and entry.get("outcome") == "error":
+            failures.append(entry)
+    return failures[-limit:]
+
+
+def dsh_desktop_endpoint(root=None):
+    try:
+        base = root or data_root()
+        info = json.loads((Path(base).parent / "dsh-desktop.json").read_text(encoding="utf-8"))
         port, token = info.get("port"), info.get("token")
         if type(port) is int and 1 <= port <= 65535 and isinstance(token, str) and re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
             return port, token
@@ -431,8 +708,8 @@ def dsh_desktop_call(endpoint, operation, payload, timeout):
         connection.close()
 
 
-def desktop_dsh_turns(state):
-    endpoint = dsh_desktop_endpoint()
+def desktop_dsh_turns(state, directory=None):
+    endpoint = dsh_desktop_endpoint(directory.parent if directory else None)
     if not endpoint or not state.get("dshDesktop"):
         return []
     status, payload = dsh_desktop_call(endpoint, "/turns", {"conversationId": state["conversationId"]}, 5)
@@ -601,9 +878,9 @@ def codex_native_turns(state):
     return rows
 
 
-def linked_turns(state):
-    fresh = desktop_dsh_turns(state) + codex_native_turns(state)
-    mirror = conversation_dir(state["conversationId"]) / "desktop-turns.sqlite3"
+def linked_turns(state, directory=None):
+    fresh = desktop_dsh_turns(state, directory) + codex_native_turns(state)
+    mirror = (directory or conversation_dir(state["conversationId"])) / "desktop-turns.sqlite3"
     if not fresh and not mirror.is_file():
         return state["turns"]
     try:
@@ -636,6 +913,7 @@ def conversation_dir(conversation_id):
 def conversation_lock(directory):
     import msvcrt
 
+    directory.mkdir(parents=True, exist_ok=True)
     with (directory / "turn.lock").open("a+b") as lock:
         lock.seek(0)
         try:
@@ -655,6 +933,58 @@ def save_conversation(directory, state):
     staged.replace(directory / "conversation.json")
 
 
+def load_conversation(directory):
+    try:
+        state = json.loads((directory / "conversation.json").read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        return None
+    if not isinstance(state, dict) or not isinstance(state.get("workspace"), str):
+        return None
+    try:
+        UUID(state.get("conversationId"))
+    except (ValueError, TypeError, AttributeError):
+        return None
+    return state
+
+
+def scan_conversation_root(root):
+    root = Path(root)
+    result = {
+        "path": str(root), "exists": root.is_dir(), "readable": True,
+        "conversations": [], "invalidRecords": [], "missingWorkspaces": [],
+    }
+    if not result["exists"]:
+        return result
+    try:
+        directories = sorted(root.iterdir(), key=lambda item: item.name)
+    except OSError:
+        result["readable"] = False
+        return result
+    for directory in directories:
+        if not directory.is_dir():
+            continue
+        try:
+            directory_id = str(UUID(directory.name))
+        except ValueError:
+            result["invalidRecords"].append({"directory": directory.name, "reason": "directory name is not a UUID"})
+            continue
+        path = directory / "conversation.json"
+        if not path.is_file():
+            result["invalidRecords"].append({"directory": directory.name, "reason": "conversation.json is missing"})
+            continue
+        state = load_conversation(directory)
+        if state is None:
+            result["invalidRecords"].append({"directory": directory.name, "reason": "conversation.json is invalid"})
+            continue
+        if str(UUID(state["conversationId"])) != directory_id:
+            result["invalidRecords"].append({"directory": directory.name, "reason": "conversationId does not match directory"})
+            continue
+        result["conversations"].append(state)
+        if not Path(state["workspace"]).is_dir():
+            result["missingWorkspaces"].append(state["conversationId"])
+    return result
+
+
 def codex_thread_link(thread_id):
     if not isinstance(thread_id, str):
         return None
@@ -668,109 +998,162 @@ def conversation_details(state):
     details = {
         "conversationId": state["conversationId"], "workspace": state["workspace"],
         "sessions": state.get("sessions") if isinstance(state.get("sessions"), dict) else {},
-        "turnCount": state.get("turnCount", 0),
+        "turnCount": state.get("turnCount", 0), "archived": bool(state.get("archived")),
+        "label": state.get("label"),
     }
     if state.get("codexSidebar"):
         details["codexSidebar"] = True
     if link := codex_thread_link(details["sessions"].get("codex")):
         details["codexLink"] = link
+    if state.get("imported"):
+        details["imported"] = True
+    if isinstance(state.get("createdAt"), str):
+        details["createdAt"] = state["createdAt"]
     if state.get("dshDesktop"):
         details.update(dshDesktop=True, nativeWorkspaceId=state.get("nativeWorkspaceId"))
     return details
 
 
-def conversation_records():
-    records = []
-    try:
-        directories = list(data_root().iterdir())
-    except OSError:
-        return records
-    for directory in directories:
-        if not directory.is_dir():
-            continue
-        try:
-            state = json.loads((directory / "conversation.json").read_text(encoding="utf-8"))
-        except (ValueError, OSError):
-            continue
-        if (isinstance(state, dict) and isinstance(state.get("conversationId"), str)
-                and isinstance(state.get("workspace"), str)):
-            records.append(state)
-    return records
+def conversation_records(root=None):
+    return scan_conversation_root(root or data_root())["conversations"]
 
 
-def conversation_summary(state):
+def conversation_summary(state, root=None):
     details = conversation_details(state)
     details["label"] = state.get("label")
+    if root is not None:
+        details["dataRoot"] = str(root)
     turns = [turn for turn in state.get("turns") or []
              if isinstance(turn, dict) and isinstance(turn.get("at"), str)]
     details["lastTurnAt"] = turns[-1]["at"] if turns else None
     return details
 
 
-def list_conversations(workspace=None):
-    records = conversation_records()
-    filter_value = workspace.strip() if isinstance(workspace, str) else ""
-    if filter_value:
-        needle = filter_value.replace("\\", "/").rstrip("/").casefold()
-        records = [record for record in records
-                   if needle in record["workspace"].replace("\\", "/").rstrip("/").casefold()]
-    summaries = [conversation_summary(record) for record in records]
-    summaries.sort(key=lambda item: (item.get("lastTurnAt") or "", item["conversationId"]), reverse=True)
-    payload = {
-        "conversations": summaries, "total": len(summaries),
-        "dataRoot": str(data_root()),
-    }
-    if filter_value:
-        payload["workspaceFilter"] = filter_value
-    return result(json.dumps(payload, ensure_ascii=False), structured=payload)
-
-
-def conversation_info(conversation_id=None, workspace=None):
-    if conversation_id is None or (isinstance(conversation_id, str) and not conversation_id.strip()):
-        if workspace is not None and not isinstance(workspace, str):
-            return result("Provide a workspace filter as a string.", True)
-        return list_conversations(workspace)
-    if not isinstance(conversation_id, str):
-        return result("Provide a valid TwinRelay conversation ID or native session ID.", True)
-    if workspace is not None:
-        return result("Provide either conversation_id or workspace, not both.", True)
-    lookup = conversation_id.strip()
-    state = None
-    matched_by = None
-    matched_session = None
+def find_conversation_matches(lookup, scope="current"):
+    selected = select_roots(scope)
+    matches = []
     try:
-        loaded = json.loads((conversation_dir(lookup) / "conversation.json").read_text(encoding="utf-8"))
-        if (isinstance(loaded, dict) and isinstance(loaded.get("conversationId"), str)
-                and isinstance(loaded.get("workspace"), str)):
-            state, matched_by = loaded, "conversationId"
-    except (ValueError, OSError):
-        pass
-    if state is None:
-        matches = []
-        for record in conversation_records():
-            sessions = record.get("sessions")
+        wanted = str(UUID(lookup))
+    except (ValueError, TypeError):
+        wanted = None
+    if wanted is not None:
+        for entry in selected:
+            root = Path(entry["path"])
+            directory = root / wanted
+            state = load_conversation(directory)
+            if state is not None and str(UUID(state["conversationId"])) == wanted:
+                matches.append({
+                    "root": root, "directory": directory, "state": state,
+                    "matchedBy": "conversationId", "entry": entry,
+                })
+        if matches:
+            return matches
+    lookup_key = lookup.casefold()
+    for entry in selected:
+        root = Path(entry["path"])
+        scan = scan_conversation_root(root)
+        for state in scan["conversations"]:
+            sessions = state.get("sessions")
             if not isinstance(sessions, dict):
                 continue
             for target, session_id in sessions.items():
-                if isinstance(session_id, str) and session_id.casefold() == lookup.casefold():
-                    matches.append((record, target, session_id))
-        if len(matches) > 1:
-            ids = ", ".join(sorted({record["conversationId"] for record, _, _ in matches}))
-            return result(f"Conversation ID is ambiguous across linked conversations: {ids}.", True)
-        if matches:
-            state, target, session_id = matches[0]
-            matched_by = "nativeSessionId"
-            matched_session = {"target": target, "sessionId": session_id}
-    if state is None:
-        return result(
-            "Conversation not found in the local TwinRelay data directory. Provide a linked TwinRelay "
-            "UUID or a native session ID stored in a link, or omit conversation_id to list linked conversations.",
-            True,
-        )
+                if isinstance(session_id, str) and session_id.casefold() == lookup_key:
+                    matches.append({
+                        "root": root, "directory": root / state["conversationId"], "state": state,
+                        "matchedBy": "nativeSessionId", "entry": entry,
+                        "target": target, "sessionId": session_id,
+                    })
+    return matches
+
+
+def ambiguous_conversations(matches):
+    ids = sorted({match["state"]["conversationId"] for match in matches})
+    return error_result(
+        "conversation_ambiguous",
+        "Conversation ID is ambiguous across linked conversations: " + ", ".join(ids) + ".",
+        detail=json.dumps({"conversationIds": ids, "roots": sorted({match["entry"]["path"] for match in matches})}),
+    )
+
+
+def conversation_not_found():
+    return error_result(
+        "conversation_not_found",
+        "Conversation not found in the local TwinRelay data directory. Provide a linked TwinRelay "
+        "UUID or a native session ID stored in a link, or omit conversation_id to list linked conversations.",
+    )
+
+
+def list_conversations(workspace=None, scope="current", include_archived=False):
+    try:
+        selected = select_roots(scope)
+    except ValueError as error:
+        return error_result("invalid_scope", str(error))
+    filter_value = workspace.strip() if isinstance(workspace, str) else ""
+    needle = filter_value.replace("\\", "/").rstrip("/").casefold() if filter_value else ""
+    summaries = []
+    roots = []
+    registry_errors = []
+    for entry in selected:
+        root = Path(entry["path"])
+        scan = scan_conversation_root(root)
+        archived_count = sum(bool(state.get("archived")) for state in scan["conversations"])
+        roots.append({
+            "path": entry["path"], "label": entry["label"], "current": entry["current"],
+            "exists": scan["exists"], "readable": scan["readable"], "total": len(scan["conversations"]),
+            "archived": archived_count, "invalidRecords": len(scan["invalidRecords"]),
+            "missingWorkspaces": len(scan["missingWorkspaces"]),
+        })
+        for state in scan["conversations"]:
+            if state.get("archived") and not include_archived:
+                continue
+            if needle and needle not in state["workspace"].replace("\\", "/").rstrip("/").casefold():
+                continue
+            summary = conversation_summary(state, root)
+            if entry["label"] and entry["label"] != "current":
+                summary["rootLabel"] = entry["label"]
+            summaries.append(summary)
+    if scope == "all":
+        _, registry_errors = load_registry()
+    summaries.sort(key=lambda item: (item.get("lastTurnAt") or "", item["conversationId"]), reverse=True)
+    payload = {
+        "conversations": summaries, "total": len(summaries), "scope": scope,
+        "includeArchived": bool(include_archived), "dataRoot": str(data_root()), "roots": roots,
+    }
+    if filter_value:
+        payload["workspaceFilter"] = filter_value
+    if registry_errors:
+        payload["registryErrors"] = registry_errors
+    return result(json.dumps(payload, ensure_ascii=False), structured=payload)
+
+
+def conversation_info(conversation_id=None, workspace=None, scope="current", include_archived=False):
+    if scope not in ("current", "all"):
+        return error_result("invalid_scope", "scope must be current or all.")
+    if conversation_id is None or (isinstance(conversation_id, str) and not conversation_id.strip()):
+        if workspace is not None and not isinstance(workspace, str):
+            return error_result("invalid_workspace_filter", "Provide a workspace filter as a string.")
+        if not isinstance(include_archived, bool):
+            return error_result("invalid_request", "include_archived must be a boolean.")
+        return list_conversations(workspace, scope, include_archived)
+    if not isinstance(conversation_id, str):
+        return error_result("invalid_conversation_id", "Provide a valid TwinRelay conversation ID or native session ID.")
+    if workspace is not None:
+        return error_result("invalid_request", "Provide either conversation_id or workspace, not both.")
+    lookup = conversation_id.strip()
+    matches = find_conversation_matches(lookup, scope)
+    if len(matches) > 1:
+        return ambiguous_conversations(matches)
+    if not matches:
+        return conversation_not_found()
+    match = matches[0]
+    state = match["state"]
     details = conversation_details(state)
-    details["matchedBy"] = matched_by
-    if matched_session:
-        details["matchedSession"] = matched_session
+    details["matchedBy"] = match["matchedBy"]
+    if match["matchedBy"] == "nativeSessionId":
+        details["matchedSession"] = {"target": match["target"], "sessionId": match["sessionId"]}
+    details["dataRoot"] = str(match["root"])
+    if match["entry"].get("label") and match["entry"]["label"] != "current":
+        details["rootLabel"] = match["entry"]["label"]
     recent = [
         {"target": turn["target"], "at": turn["at"]}
         for turn in state.get("turns") or []
@@ -779,6 +1162,329 @@ def conversation_info(conversation_id=None, workspace=None):
     ]
     details["recentTurns"] = recent[-6:]
     return result(json.dumps(details, ensure_ascii=False), structured=details)
+
+
+def register_data_root(path=None, label=None, remove=False):
+    if label is not None and (not isinstance(label, str) or len(label) > 80):
+        return error_result("invalid_label", "Label must be a string of up to 80 characters.")
+    if remove:
+        if not isinstance(path, str) or not path.strip():
+            return error_result("invalid_root", "Provide path to unregister a data root.")
+        try:
+            target = normalize_data_root(path)
+        except (OSError, ValueError) as error:
+            return error_result("invalid_root", str(error))
+        removed = False
+        try:
+            with conversation_lock(state_home()):
+                entries, _ = load_registry()
+                target_key = path_key(target)
+                kept = [entry for entry in entries if path_key(entry["path"]) != target_key]
+                removed = len(kept) != len(entries)
+                if removed:
+                    save_registry(kept)
+        except BlockingIOError:
+            return error_result("registry_busy", "The data-root registry is busy. Retry shortly.", retryable=True)
+        except OSError:
+            return error_result("registry_failed", "Could not update the data-root registry.")
+        payload = {
+            "removed": removed, "root": str(target),
+            "roots": [{"path": entry["path"], "label": entry.get("label")} for entry in kept],
+            "registryPath": str(registry_path()),
+        }
+        return result(json.dumps(payload, ensure_ascii=False), structured=payload)
+    if path is None:
+        target = data_root()
+    else:
+        if not isinstance(path, str):
+            return error_result("invalid_root", "Data root path must be a string.")
+        try:
+            target = normalize_data_root(path, must_exist=True)
+        except (OSError, ValueError) as error:
+            return error_result("invalid_root", str(error))
+    added = False
+    try:
+        with conversation_lock(state_home()):
+            entries, _ = load_registry()
+            key = path_key(target)
+            existing = next((entry for entry in entries if path_key(entry["path"]) == key), None)
+            if existing is None:
+                label_value = label.strip() if isinstance(label, str) and label.strip() else None
+                existing = {"path": str(target), "label": label_value,
+                            "registeredAt": datetime.now(timezone.utc).isoformat()}
+                entries.append(existing)
+                added = True
+            elif label is not None:
+                existing["label"] = label.strip() or None
+            save_registry(entries)
+    except BlockingIOError:
+        return error_result("registry_busy", "The data-root registry is busy. Retry shortly.", retryable=True)
+    except OSError:
+        return error_result("registry_failed", "Could not update the data-root registry.")
+    payload = {
+        "root": str(target), "label": existing.get("label"), "registered": added,
+        "roots": [{"path": entry["path"], "label": entry.get("label")} for entry in entries],
+        "registryPath": str(registry_path()),
+    }
+    return result(json.dumps(payload, ensure_ascii=False), structured=payload)
+
+
+def ensure_registered_current_root():
+    current = data_root()
+    if path_key(current) == path_key(default_data_root()):
+        return
+    entries, _ = load_registry()
+    if any(path_key(entry["path"]) == path_key(current) for entry in entries):
+        return
+    try:
+        with conversation_lock(state_home()):
+            entries, _ = load_registry()
+            if not any(path_key(entry["path"]) == path_key(current) for entry in entries):
+                entries.append({
+                    "path": str(current.resolve()), "label": None,
+                    "registeredAt": datetime.now(timezone.utc).isoformat(),
+                })
+                save_registry(entries)
+    except OSError:
+        pass
+
+
+def update_conversation(conversation_id=None, label=None, archived=None, scope="current"):
+    if not isinstance(conversation_id, str) or not conversation_id.strip():
+        return error_result("invalid_conversation_id", "Provide a TwinRelay conversation UUID.")
+    if label is None and archived is None:
+        return error_result("invalid_request", "Provide label and/or archived to update.")
+    if label is not None and (not isinstance(label, str) or len(label) > 80):
+        return error_result("invalid_label", "Label must be a string of up to 80 characters.")
+    if archived is not None and not isinstance(archived, bool):
+        return error_result("invalid_request", "archived must be a boolean.")
+    try:
+        matches = find_conversation_matches(conversation_id.strip(), scope)
+    except ValueError as error:
+        return error_result("invalid_scope", str(error))
+    if len(matches) > 1:
+        return ambiguous_conversations(matches)
+    if not matches or matches[0]["matchedBy"] != "conversationId":
+        return error_result("conversation_not_found", "Conversation not found in the selected data root scope.")
+    match = matches[0]
+    try:
+        with conversation_lock(match["directory"]):
+            state = load_conversation(match["directory"])
+            if state is None:
+                return error_result("conversation_not_found", "Conversation not found in the selected data root scope.")
+            if label is not None:
+                state["label"] = label.strip() or None
+            if archived is not None:
+                state["archived"] = archived
+            save_conversation(match["directory"], state)
+    except BlockingIOError:
+        return error_result("conversation_busy", "This conversation already has a turn running. Retry after it finishes.",
+                            retryable=True)
+    except OSError:
+        return error_result("conversation_save_failed", "Could not save the linked conversation.")
+    details = conversation_details(state)
+    details["dataRoot"] = str(match["root"])
+    details["updated"] = True
+    return result(json.dumps(details, ensure_ascii=False), structured=details)
+
+
+def codex_session_metadata(session_id):
+    root = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "sessions"
+    if not root.is_dir():
+        return None
+    try:
+        candidates = list(root.rglob("*" + session_id + ".jsonl"))
+    except OSError:
+        return None
+    for path in candidates:
+        try:
+            with path.open("r", encoding="utf-8", errors="replace") as stream:
+                first = json.loads(stream.readline())
+        except (OSError, ValueError):
+            continue
+        payload = first.get("payload") if isinstance(first, dict) else None
+        if not isinstance(payload, dict):
+            continue
+        if (payload.get("session_id") or payload.get("id")) != session_id:
+            continue
+        roots = payload.get("runtime_workspace_roots")
+        return {
+            "sessionId": session_id, "cwd": payload.get("cwd"),
+            "workspaceRoots": [item for item in roots if isinstance(item, str)] if isinstance(roots, list) else [],
+            "originator": payload.get("originator"),
+        }
+    return None
+
+
+def link_conversation(target=None, session_id=None, workspace=None, label=None):
+    target = target or "codex"
+    if target not in ("codex", "deepseek-harness"):
+        return error_result("invalid_target", "target must be codex or deepseek-harness.")
+    if target != "codex":
+        return error_result(
+            "unsupported_target",
+            "Only Codex native-session adoption is available in this release. DSH sessions can still be linked by "
+            "sending the first turn through relay_message.",
+        )
+    if not isinstance(session_id, str) or not session_id.strip():
+        return error_result("invalid_session_id", "Provide a native Codex session ID.")
+    try:
+        canonical_session = str(UUID(session_id.strip()))
+    except ValueError:
+        return error_result("invalid_session_id", "Codex native session ID must be a UUID.")
+    if not isinstance(workspace, str) or not workspace.strip():
+        return error_result("workspace_missing", "Provide an existing absolute workspace directory.")
+    path = Path(workspace)
+    if not path.is_absolute() or not path.is_dir():
+        return error_result("workspace_missing", "Provide an existing absolute workspace directory.")
+    if label is not None and (not isinstance(label, str) or len(label) > 80):
+        return error_result("invalid_label", "Label must be a string of up to 80 characters.")
+    metadata = codex_session_metadata(canonical_session)
+    if metadata is None:
+        return error_result("native_session_not_found",
+                            "No local Codex session metadata was found for this session ID.")
+    workspace_keys = {path_key(path)}
+    native_roots = [metadata.get("cwd")] + metadata.get("workspaceRoots", [])
+    if not any(isinstance(item, str) and path_key(item) in workspace_keys for item in native_roots):
+        return error_result(
+            "workspace_mismatch",
+            "The native Codex session belongs to a different workspace than the supplied directory.",
+            detail="Native session cwd: " + str(metadata.get("cwd")),
+        )
+    ensure_registered_current_root()
+    try:
+        with conversation_lock(state_home()):
+            duplicates = []
+            for match in find_conversation_matches(canonical_session, "all"):
+                sessions = match["state"].get("sessions")
+                if isinstance(sessions, dict) and any(
+                    isinstance(value, str) and value.casefold() == canonical_session.casefold()
+                    for value in sessions.values()
+                ):
+                    duplicates.append(match)
+            if duplicates:
+                return error_result(
+                    "session_already_linked",
+                    "This native Codex session is already linked to a TwinRelay conversation.",
+                    detail=json.dumps({"conversationIds": sorted({match["state"]["conversationId"] for match in duplicates})}),
+                )
+            conversation_id = str(uuid4())
+            directory = data_root() / conversation_id
+            directory.mkdir(parents=True)
+            state = {
+                "schemaVersion": 1, "conversationId": conversation_id,
+                "workspace": str(path.resolve()), "label": label.strip() if isinstance(label, str) and label.strip() else None,
+                "sessions": {"codex": canonical_session}, "turns": [], "turnCount": 0,
+                "archived": False, "imported": True,
+                "createdAt": datetime.now(timezone.utc).isoformat(),
+            }
+            save_conversation(directory, state)
+    except BlockingIOError:
+        return error_result("conversation_busy", "The data-root registry is busy. Retry shortly.", retryable=True)
+    except OSError:
+        return error_result("conversation_save_failed", "Could not create the linked conversation.")
+    details = conversation_details(state)
+    details["dataRoot"] = str(data_root())
+    details["linkedWithoutHistoryImport"] = True
+    return result(json.dumps(details, ensure_ascii=False), structured=details)
+
+
+def doctor():
+    checks = []
+
+    def add(check_id, status, message, **extra):
+        item = {"id": check_id, "status": status, "message": message}
+        item.update(extra)
+        checks.append(item)
+
+    python_version = sys.version.split()[0]
+    python_ok = sys.version_info >= (3, 9)
+    add("python", "pass" if python_ok else "fail",
+        "Python " + python_version + (" is supported." if python_ok else " is older than 3.9."),
+        version=python_version)
+    discovery = codex_discovery()
+    if discovery["configured"] and not discovery["configuredPresent"]:
+        add("codex_config", "warn", "The configured Codex executable no longer exists; automatic discovery is used.",
+            configured=discovery["configured"], executable=discovery["executable"], source=discovery["source"])
+    if discovery["executable"]:
+        add("codex", "pass", "A Codex CLI executable is available.",
+            executable=discovery["executable"], source=discovery["source"],
+            desktopCandidates=discovery["desktopCandidates"])
+    else:
+        add("codex", "fail", "No Codex CLI executable was found in configuration, PATH, or Codex Desktop directories.",
+            configured=discovery["configured"])
+    dsh_ok = (APP / "DeepSeek Harness.exe").is_file() and (APP / "resources/app.asar").is_file()
+    add("dsh_host", "pass" if dsh_ok else "fail",
+        "The DeepSeek Harness desktop host is available." if dsh_ok else
+        "DeepSeek Harness was not found at the expected location; set TWINRELAY_DSH_HOME for a custom install.",
+        path=str(APP))
+    selected = select_roots("all")
+    registry_entries, registry_errors = load_registry()
+    add("data_root_registry", "warn" if registry_errors else "pass",
+        "Registered data roots could not all be read." if registry_errors else
+        "Data-root registry is readable.", registered=len(registry_entries), errors=registry_errors)
+    all_records = []
+    invalid_total = 0
+    missing_total = 0
+    for index, entry in enumerate(selected, 1):
+        root = Path(entry["path"])
+        scan = scan_conversation_root(root)
+        invalid_total += len(scan["invalidRecords"])
+        missing_total += len(scan["missingWorkspaces"])
+        if not scan["exists"]:
+            status, message = "info", "This data root has not been created yet."
+        elif not scan["readable"]:
+            status, message = "fail", "This data root could not be read."
+        else:
+            status, message = "pass", "Data root scanned."
+        archived = sum(bool(state.get("archived")) for state in scan["conversations"])
+        add("data_root_" + str(index), status, message,
+            path=str(root), current=entry["current"], label=entry.get("label"),
+            conversations=len(scan["conversations"]), archived=archived,
+            invalidRecords=scan["invalidRecords"], missingWorkspaces=scan["missingWorkspaces"])
+        all_records.extend((root, state) for state in scan["conversations"])
+    if invalid_total:
+        add("conversation_records", "warn", "Some conversation records are malformed and were skipped.",
+            invalidCount=invalid_total)
+    if missing_total:
+        add("workspace_references", "warn", "Some linked workspaces no longer exist.", missingCount=missing_total)
+    native_index = {}
+    for root, state in all_records:
+        sessions = state.get("sessions")
+        if not isinstance(sessions, dict):
+            continue
+        for target, session_id in sessions.items():
+            if not isinstance(session_id, str) or not session_id:
+                continue
+            key = session_id.casefold()
+            native_index.setdefault(key, []).append({
+                "conversationId": state["conversationId"], "target": target,
+                "sessionId": session_id, "dataRoot": str(root),
+            })
+    duplicates = [{"sessionId": items[0]["sessionId"], "links": items}
+                  for items in native_index.values() if len(items) > 1]
+    if duplicates:
+        add("native_session_uniqueness", "warn",
+            "The same native session ID appears in more than one linked conversation.",
+            duplicates=duplicates)
+    else:
+        add("native_session_uniqueness", "pass", "No duplicate native session IDs were found across registered roots.")
+    endpoint = dsh_desktop_endpoint()
+    add("desktop_connector", "pass" if endpoint else "warn",
+        "The DSH Desktop connector status file is valid." if endpoint else
+        "The DSH Desktop connector is not running or its status file is missing; DSH linked turns fall back when possible.")
+    log = log_path()
+    log_exists = log.is_file()
+    add("diagnostics_log", "pass" if log_exists else "info",
+        "Redacted bridge diagnostics are recorded locally." if log_exists else "No bridge diagnostics log exists yet.",
+        path=str(log), bytes=log.stat().st_size if log_exists else 0)
+    payload = {
+        "ok": all(check["status"] != "fail" for check in checks), "version": VERSION,
+        "target": "codex" if REVERSE else "deepseek-harness",
+        "generatedAt": datetime.now(timezone.utc).isoformat(),
+        "checks": checks, "recentFailures": recent_failures(5),
+    }
+    return result(json.dumps(payload, ensure_ascii=False), structured=payload)
 
 
 def relay_prompt(task, turns, target):
@@ -806,10 +1512,17 @@ def relay_message(task=None, workspace=None, label=None, conversation_id=None, t
         return result("Unknown relay target.", True)
     if conversation_id is not None and not isinstance(conversation_id, str):
         return result("Provide a valid TwinRelay conversation ID.", True)
-    try:
-        directory = conversation_dir(conversation_id) if conversation_id is not None else data_root() / str(uuid4())
-    except ValueError:
-        return result("Provide a valid TwinRelay conversation ID.", True)
+    directory = None
+    if conversation_id is not None:
+        matches = find_conversation_matches(conversation_id.strip(), "all")
+        if len(matches) > 1:
+            return ambiguous_conversations(matches)
+        if not matches:
+            return conversation_not_found()
+        directory = matches[0]["directory"]
+    else:
+        ensure_registered_current_root()
+        directory = data_root() / str(uuid4())
     try:
         if conversation_id is None:
             directory.mkdir(parents=True)
@@ -817,22 +1530,24 @@ def relay_message(task=None, workspace=None, label=None, conversation_id=None, t
             if workspace is None:
                 cwd.mkdir()
             state = {"schemaVersion": 1, "conversationId": directory.name, "workspace": str(cwd),
-                     "label": label, "sessions": {}, "turns": [], "turnCount": 0}
+                     "label": label, "sessions": {}, "turns": [], "turnCount": 0, "archived": False}
             save_conversation(directory, state)
         elif not (directory / "conversation.json").is_file():
-            return result("Conversation not found in the local TwinRelay data directory.", True)
+            return conversation_not_found()
 
         with conversation_lock(directory):
-            state = json.loads((directory / "conversation.json").read_text(encoding="utf-8"))
+            state = load_conversation(directory)
+            if state is None:
+                return conversation_not_found()
             cwd = Path(state["workspace"])
             if workspace is not None and Path(workspace).resolve() != cwd.resolve():
-                return result("This conversation already has a linked workspace.", True)
+                return error_result("workspace_mismatch", "This conversation already has a linked workspace.")
             if not cwd.is_dir():
-                return result("The linked workspace no longer exists.", True)
-            native_id = state["sessions"].get(target)
-            endpoint = dsh_desktop_endpoint() if target == "deepseek-harness" else None
+                return error_result("workspace_missing", "The linked workspace no longer exists.")
+            native_id = state.get("sessions", {}).get(target)
+            endpoint = dsh_desktop_endpoint(directory.parent) if target == "deepseek-harness" else None
             replacing_headless_session = bool(endpoint and native_id and not state.get("dshDesktop"))
-            prompt = relay_prompt(task, linked_turns(state),
+            prompt = relay_prompt(task, linked_turns(state, directory),
                                   "new-desktop-session" if replacing_headless_session else target)
             if target == "codex":
                 answer = run_codex(CODEX_RELAY_PREFIX + prompt, cwd, persistent=True, session_id=native_id)
@@ -841,6 +1556,7 @@ def relay_message(task=None, workspace=None, label=None, conversation_id=None, t
             else:
                 answer = run_dsh(prompt, cwd, state_dir=directory / "dsh", session_id=native_id)
             payload = answer["structuredContent"]
+            state.setdefault("sessions", {})
             if payload.get("dshDesktop"):
                 state.update(dshDesktop=True, nativeWorkspaceId=payload["nativeWorkspaceId"])
                 state["sessions"][target] = payload["sessionId"]
@@ -854,18 +1570,19 @@ def relay_message(task=None, workspace=None, label=None, conversation_id=None, t
                         state["codexSidebar"] = show_codex_thread(payload["sessionId"], title)
                     except OSError:
                         state["codexSidebar"] = False
-                state["turnCount"] += 1
-                state["turns"] = (state["turns"] + [{
+                state["turnCount"] = state.get("turnCount", 0) + 1
+                state["turns"] = ((state.get("turns") or []) + [{
                     "target": target, "task": task[:800], "answer": payload["text"][:ANSWER_LIMIT],
                     "at": datetime.now(timezone.utc).isoformat(),
                 }])[-30:]
                 save_conversation(directory, state)
-            details = {**conversation_details(state), "target": target, **payload}
+            details = {**conversation_details(state), "target": target, "dataRoot": str(directory.parent), **payload}
             return result(json.dumps(details, ensure_ascii=False), answer["isError"], details)
     except BlockingIOError:
-        return result("This conversation already has a turn running. Retry after it finishes.", True)
+        return error_result("conversation_busy", "This conversation already has a turn running. Retry after it finishes.",
+                            retryable=True)
     except (OSError, ValueError):
-        return result("Could not read or save the local conversation or workspace.", True)
+        return error_result("conversation_save_failed", "Could not read or save the local conversation or workspace.")
 
 
 def run_batch(tasks):
@@ -886,6 +1603,36 @@ def run_batch(tasks):
                   all(not item["ok"] for item in payload), batch)
 
 
+def call_tool(name, arguments):
+    if not isinstance(arguments, dict):
+        return result("Tool arguments must be an object.", True)
+    if name in ("run_task", "preview_task", "compare_answers"):
+        handler = {"run_task": run_task, "preview_task": preview_task,
+                   "compare_answers": compare_answers}[name]
+        return handler(arguments.get("task"), arguments.get("workspace"), arguments.get("label"))
+    if name == RELAY["name"]:
+        return relay_message(arguments.get("task"), arguments.get("workspace"), arguments.get("label"),
+                             arguments.get("conversation_id"), arguments.get("target"))
+    if name == CONVERSATION["name"]:
+        return conversation_info(arguments.get("conversation_id"), arguments.get("workspace"),
+                                 arguments.get("scope") or "current", arguments.get("include_archived", False))
+    if name == STATUS["name"]:
+        return connection_status()
+    if name == BATCH["name"]:
+        return run_batch(arguments.get("tasks"))
+    if name == DOCTOR["name"]:
+        return doctor()
+    if name == UPDATE_CONVERSATION["name"]:
+        return update_conversation(arguments.get("conversation_id"), arguments.get("label"),
+                                   arguments.get("archived"), arguments.get("scope") or "current")
+    if name == LINK_CONVERSATION["name"]:
+        return link_conversation(arguments.get("target"), arguments.get("session_id"),
+                                 arguments.get("workspace"), arguments.get("label"))
+    if name == REGISTER_DATA_ROOT["name"]:
+        return register_data_root(arguments.get("path"), arguments.get("label"), arguments.get("remove", False))
+    return result("Unknown tool.", True)
+
+
 def respond(request):
     method = request.get("method")
     params = request.get("params") or {}
@@ -899,25 +1646,17 @@ def respond(request):
     if method == "ping":
         return {}
     if method == "tools/list":
-        return {"tools": [TOOL, BATCH, STATUS, PREVIEW, COMPARE, RELAY, CONVERSATION]}
+        return {"tools": [TOOL, BATCH, STATUS, PREVIEW, COMPARE, RELAY, CONVERSATION,
+                          DOCTOR, UPDATE_CONVERSATION, LINK_CONVERSATION, REGISTER_DATA_ROOT]}
     if method == "tools/call":
         name = params.get("name")
         arguments = params.get("arguments") or {}
-        if name in ("run_task", "preview_task", "compare_answers"):
-            handler = {"run_task": run_task, "preview_task": preview_task,
-                       "compare_answers": compare_answers}[name]
-            return handler(arguments.get("task"), arguments.get("workspace"), arguments.get("label"))
-        if name == RELAY["name"]:
-            return relay_message(arguments.get("task"), arguments.get("workspace"), arguments.get("label"),
-                                 arguments.get("conversation_id"), arguments.get("target"))
-        if name == CONVERSATION["name"]:
-            return conversation_info(arguments.get("conversation_id"), arguments.get("workspace"))
-        if params.get("name") == STATUS["name"]:
-            return connection_status()
-        if params.get("name") == BATCH["name"]:
-            return run_batch((params.get("arguments") or {}).get("tasks"))
-        return result("Unknown tool.", True)
+        started = monotonic()
+        answer = call_tool(name, arguments)
+        log_event(name, arguments, answer, monotonic() - started)
+        return answer
     raise KeyError(method)
+
 
 def serve():
     protocol = "2025-03-26"
@@ -965,7 +1704,11 @@ def single_call():
 
 
 if __name__ == "__main__":
-    if "--find-codex" in sys.argv[1:]:
+    if "--doctor" in sys.argv[1:]:
+        payload = doctor()["structuredContent"]
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        sys.exit(0 if payload["ok"] else 2)
+    elif "--find-codex" in sys.argv[1:]:
         executable = codex_executable()
         if not executable:
             sys.exit(1)
