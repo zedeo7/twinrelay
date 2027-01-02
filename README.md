@@ -288,7 +288,7 @@ node --test tests/test_dsh_desktop.mjs tests/test_dsh_plugin.mjs tests/test_pock
 
 测试覆盖桥接协议、递归保护、批量与对照错误、联动会话、Pocket、原生侧栏连接、DSH bundle 清单、Doctor、结构化错误、脱敏日志、多数据根、会话管理、Codex 原生会话纳入、假 Codex CLI 集成，以及发布 ZIP 校验。The tests cover the bridge protocol, recursion guard, batch and comparison failures, linked conversations, Pocket, the native sidebar connector, DSH bundle metadata, Doctor, structured errors, redacted logs, multi-root data, conversation management, Codex native-session adoption, fake Codex CLI integration, and release archive validation.
 
-CI 位于 `.github/workflows/ci.yml`，在 Windows 上使用 Python 3.9/3.11 与 Node 22 运行测试、安装器语法检查和发布包构建；`v*` 标签由 `.github/workflows/release.yml` 校验版本并发布 ZIP 与 `SHA256SUMS.txt`。GitHub Actions runs the Windows matrix, installer syntax checks, and release packaging in `.github/workflows/ci.yml`; tags matching `v*` are verified and published as ZIP plus `SHA256SUMS.txt` by `.github/workflows/release.yml`.
+本地 CI 入口为 `scripts/ci.ps1`：在 Windows 上运行 Python/Node 全量测试、安装器语法检查、版本一致性与发布包构建。The local CI entry point is `scripts/ci.ps1`: it runs the full Python/Node suites, installer syntax checks, version consistency, and release packaging on Windows.
 
 提交 GitHub Issue 时，请附 Windows、Python、Codex、DSH 版本和可公开的错误信息。请勿附任务正文、凭据或私有目录内容。
 
