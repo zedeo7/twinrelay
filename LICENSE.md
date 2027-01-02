@@ -13,7 +13,12 @@ Copyright © 2026–2027 zedeo7. 版权所有。All rights reserved.
 
 TwinRelay · 原作者 / Original author: zedeo7 · https://github.com/zedeo7/twinrelay
 
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+使用、复制和分发的条款与条件
+
 ## 中文
+
+本 NANCL 2.0 许可（下称“本许可”）是许可方与您之间就本许可所适用的材料达成的法律许可协议。凡行使本许可项下的任何权利，即表示您已阅读、理解并同意受本许可全部条款约束；如不同意，您无权使用该材料，并不得使用该材料。
 
 ### 1. 定义与适用材料
 
@@ -30,6 +35,14 @@ TwinRelay · 原作者 / Original author: zedeo7 · https://github.com/zedeo7/tw
 1.6 本许可不排除适用法律、行政法规规定的合理使用、法定许可、强制许可或其他强制性权利。主张该等例外的一方应证明其适用；本许可的其他条款在该等例外范围内不适用。
 
 1.7 本许可同时依据中华人民共和国有关法律和中国缔结或参加的有关国际条约解释与适用，具体依据见第 7 条。
+
+1.8 “您”指行使本许可项下权利的任何自然人、法人或非法人组织。
+
+1.9 “衍生作品”指基于适用材料创作，且其编辑修订、注释、演绎、翻译、改编或其他改动作为一个整体构成原创作品的作品；仅与适用材料的接口保持可分离或仅链接（或按名称绑定）到其接口的作品不属于衍生作品。
+
+1.10 “技术措施”指用于保护适用材料或本许可项下权利的加密、数字签名、完整性校验、访问控制、水印、权利管理信息、时间戳及其他技术。
+
+1.11 “适用法律”指适用于当事人及适用材料的中华人民共和国法律、行政法规和中国缔结或参加的国际条约，包括第 7 条所列者。
 
 ### 2. 有限许可与非商业限制
 
@@ -125,7 +138,25 @@ TwinRelay · 原作者 / Original author: zedeo7 · https://github.com/zedeo7/tw
 
 8.4 本条授予的技术措施使用许可仅用于保护本许可授予的权利和适用材料，不构成对适用材料本身的额外使用授权，也不改变第 2 条的非商业限制、第 3 条的 Claude 禁用和第 4 条的署名义务。
 
+### 9. 一般条款
+
+9.1 完整协议。本许可是许可方与您之间就本许可所适用的材料达成的完整许可协议，并取代双方此前就同一主题作出的口头或书面谅解；但本许可不排除适用法律规定的强制性权利，也不影响先前已依其他许可合法取得的权利。
+
+9.2 修改。除本许可明确允许或双方另行签署书面协议外，对本许可的任何修改或补充均须由许可方以书面形式作出。
+
+9.3 转让。未经许可方事先书面同意，您不得将本许可或本许可项下的权利义务全部或部分转让、让与或再许可；任何违反本条的转让均属无效。许可方可转让其在本许可项下的权利。
+
+9.4 独立关系。双方是独立的合同当事人；本许可不构成代理、合伙、合资、雇佣或信托关系，也不授权任何一方代表另一方作出承诺或承担义务。
+
+9.5 不得附加责任。任何人不得以许可方的名义承担或设定任何保证、赔偿或其他责任。您自行提供的支持、保证、赔偿或其他责任仅由您自行承担，不约束许可方。
+
+9.6 条款存续。本许可终止后，第 3 条、第 4 条、第 5 条、第 6 条、第 7 条、第 8 条和本条仍继续有效，直至其目的实现。
+
+9.7 标题。标题仅为方便阅读而设，不影响条款的解释。
+
 ## English
+
+This NANCL 2.0 License (the “License”) is a legal license agreement between the Licensor and You regarding the material made available under this License. By exercising any rights under this License, You acknowledge that You have read, understood and agree to be bound by all of its terms. If You do not agree, You have no rights under this License and must not use the material.
 
 ### 1. Definitions and covered material
 
@@ -142,6 +173,14 @@ TwinRelay · 原作者 / Original author: zedeo7 · https://github.com/zedeo7/tw
 1.6 This license does not exclude fair use, statutory licenses, compulsory licenses or other mandatory rights provided by applicable law. A party claiming such an exception bears the burden of establishing that it applies; the other terms of this license do not apply to the extent of that exception.
 
 1.7 This license is also to be interpreted and applied with reference to the relevant laws of the People's Republic of China and the international treaties concluded or acceded to by China, as identified in Section 7.
+
+1.8 “You” or “Your” means any natural person, legal person or unincorporated organization exercising rights under this License.
+
+1.9 “Derivative Works” means any work based on or derived from the Covered Material for which editorial revisions, annotations, elaborations, translations, adaptations or other modifications represent, as a whole, an original work of authorship, excluding works that remain separable from or merely link (or bind by name) to the interfaces of the Covered Material.
+
+1.10 “Technical Measures” means encryption, digital signatures, integrity checks, access controls, watermarking or rights-management information, timestamps and other technologies used to protect the Covered Material or the rights granted under this License.
+
+1.11 “Applicable Law” means the laws and administrative regulations of the People's Republic of China and international treaties concluded or acceded to by China that apply to the parties and the Covered Material, including those identified in Section 7.
 
 ### 2. Limited grant and noncommercial restriction
 
@@ -236,3 +275,38 @@ TwinRelay · 原作者 / Original author: zedeo7 · https://github.com/zedeo7/tw
 8.3 No person may use encryption to circumvent another person's technical measures, unlawfully access a computer information system, infringe intellectual-property or data rights, or commit any other unlawful act. Legally required disclosure, cooperation with law enforcement or use with the rights holder's consent remains governed by applicable rules.
 
 8.4 The permission in this section to use technical measures is granted solely to protect the rights granted by this license and the Covered Material. It does not grant any additional license to use the Covered Material itself and does not alter the noncommercial restriction in Section 2, the Claude prohibition in Section 3 or the attribution obligation in Section 4.
+
+### 9. General Provisions
+
+9.1 Entire agreement. This License is the entire license agreement between the Licensor and You regarding the material made available under it and supersedes prior oral or written understandings on the same subject; it does not exclude mandatory rights under Applicable Law or rights lawfully acquired under other licenses.
+
+9.2 Amendments. Except as expressly provided in this License or in a separate written agreement signed by the parties, no amendment or supplement to this License is effective unless made in writing by the Licensor.
+
+9.3 Assignment. You may not assign, transfer or sublicense this License or any rights or obligations under it, in whole or in part, without the Licensor's prior written consent; any purported assignment in violation of this section is void. The Licensor may assign its rights under this License.
+
+9.4 Independent relationship. The parties are independent contracting parties. This License does not create an agency, partnership, joint venture, employment or trust relationship, and neither party may bind the other.
+
+9.5 No additional liability. No person may assume or incur any warranty, indemnity or other liability on behalf of the Licensor. Any support, warranty, indemnity or other liability offered by You is solely Your responsibility and does not bind the Licensor.
+
+9.6 Survival. Upon termination of this License, Sections 3, 4, 5, 6, 7, 8 and this Section 9 survive and remain in effect until their purposes are fulfilled.
+
+9.7 Headings. Headings are for convenience only and do not affect interpretation.
+
+END OF TERMS AND CONDITIONS
+条款与条件结束
+
+## Appendix: How to apply NANCL 2.0 to Your Work / 附录：如何将 NANCL 2.0 应用于您的作品
+
+To apply NANCL 2.0 to your work, include the following notice in the source files or documentation:
+
+Copyright © [yyyy] [name of copyright owner]
+This work is licensed under the NANCL 2.0 — Noncommercial Attribution and No-Claude License.
+A copy of this License is included with the Work as LICENSE.md; the full text is also available at the repository identified in the Attribution notice.
+
+要将 NANCL 2.0 应用于您的作品，请在源代码文件或文档中包含以下声明：
+
+Copyright © [yyyy] [name of copyright owner]
+本作品依照 NANCL 2.0 — 非商业署名与 Claude 禁用许可提供。
+本许可全文随作品以 LICENSE.md 提供；也可在署名通知所指明的仓库中获取。
+
+This Appendix is provided for convenience only and does not modify the terms of the License. 本附录仅为方便使用而提供，不改变本许可的条款。

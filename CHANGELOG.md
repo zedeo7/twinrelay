@@ -1,6 +1,7 @@
 # Unreleased
 
 - Relicensed TwinRelay under NANCL 2.0 — Noncommercial Attribution and No-Claude License (revised 2027-01-02). Added the root LICENSE.md, copies in both plugin directories, a README license section, and a license section in the DSH bundle README.
+- Reformatted the NANCL 2.0 license into a standardized legal layout with an acceptance preamble, definitions 1.8–1.11, Section 9 (General Provisions), closing heading and application appendix, while retaining all existing clauses.
 
 # TwinRelay 1.7.0 / 双栖信使 1.7.0
 
